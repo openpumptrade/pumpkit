@@ -75,11 +75,30 @@ export async function fetchCandles(mint, { interval = "5m", createdTsMs = 0, lim
   return res.json();
 }
 
+/// A coin's most recent trades, newest first. pump.fun's own feed (swap-api `/v2/coins/<mint>/trades`)
+/// answers 410 Gone since Nov 2026, so GeckoTerminal is the source: it indexes curves and PumpSwap
+/// pools alike. Two calls the first time (mint → its deepest pool, cached), one after that.
+/// Rows keep the old field names: { timestamp, userAddress, type: "buy"|"sell", amountUsd, priceUsd, tx }.
+/// The free API allows roughly 30 calls a minute — space your calls; a 429 throws with `rateLimited`.
+const GECKO = "https://api.geckoterminal.com/api/v2/networks/solana";
+const poolOf = new Map();
+async function gecko(path) {
+  const res = await fetch(`${GECKO}${path}`, { headers: { accept: "application/json" }, signal: AbortSignal.timeout(10_000) });
+  if (!res.ok) { const err = new Error(`trades → ${res.status}`); err.rateLimited = res.status === 429; throw err; }
+  return (await res.json()).data || [];
+}
 export async function fetchTrades(mint, { limit = 50 } = {}) {
-  const res = await fetch(`${SWAP_API}/v2/coins/${mint}/trades?limit=${limit}`, { headers: UA, signal: AbortSignal.timeout(10_000) });
-  if (!res.ok) throw new Error(`trades → ${res.status}`);
-  const json = await res.json();
-  return Array.isArray(json) ? json : (json.trades ?? json.data ?? []);
+  if (!poolOf.has(mint)) {
+    const pools = await gecko(`/tokens/${mint}/pools?page=1`);
+    const best = pools.sort((a, b) => Number(b.attributes?.reserve_in_usd || 0) - Number(a.attributes?.reserve_in_usd || 0))[0];
+    if (!best) return [];
+    poolOf.set(mint, best.attributes.address);
+  }
+  const rows = await gecko(`/pools/${poolOf.get(mint)}/trades`);
+  return rows.slice(0, limit).map(({ attributes: a }) => {
+    const buy = a.to_token_address === mint;
+    return { timestamp: a.block_timestamp, userAddress: a.tx_from_address, type: buy ? "buy" : "sell", amountUsd: Number(a.volume_in_usd || 0), priceUsd: Number((buy ? a.price_to_in_usd : a.price_from_in_usd) || 0), tx: a.tx_hash };
+  });
 }
 
 /// pump.fun's own top-holders list (what the coin page shows) — [{address, amount}] or [] when unavailable.

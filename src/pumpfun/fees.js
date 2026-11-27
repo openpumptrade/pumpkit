@@ -27,7 +27,9 @@ export async function creatorVaultBalances(ctx, { creator, quote = SOL_QUOTE }) 
 }
 
 /// Instructions that move every unclaimed creator fee into the creator's wallet (SOL) / quote ATA (custom pair).
-export async function claimInstructions(ctx, { creator, quote = SOL_QUOTE, feePayer }) {
+/// `force` adds the collect instructions even when the vaults read empty — for when a sweep earlier in the same
+/// transaction is about to fill them.
+export async function claimInstructions(ctx, { creator, quote = SOL_QUOTE, feePayer, force = false }) {
   const creatorPk = pk(creator);
   const payer = feePayer ? pk(feePayer) : creatorPk;
   if (quote.isSol) return ctx.online.collectCoinCreatorFeeInstructions(creatorPk, payer);
@@ -35,7 +37,7 @@ export async function claimInstructions(ctx, { creator, quote = SOL_QUOTE, feePa
   const ata = getAssociatedTokenAddressSync(quoteMint, creatorPk, false, quote.tokenProgram);
   const claimable = await creatorVaultBalances(ctx, { creator, quote });
   const ixs = [createAssociatedTokenAccountIdempotentInstruction(payer, ata, creatorPk, quoteMint, quote.tokenProgram)];
-  if (claimable.total > 0n) ixs.push(...(await ctx.online.collectCoinCreatorFeeV2Instructions(creatorPk, quoteMint, quote.tokenProgram, payer)));
+  if (claimable.total > 0n || force) ixs.push(...(await ctx.online.collectCoinCreatorFeeV2Instructions(creatorPk, quoteMint, quote.tokenProgram, payer)));
   return ixs;
 }
 
@@ -44,17 +46,25 @@ export async function claimCreatorFees(ctx, { wallet, quote = SOL_QUOTE, minLamp
   const me = wallet.publicKey;
   const claimable = await creatorVaultBalances(ctx, { creator: me, quote });
   // + the pool bucket of `mint` (v2 pools), swept in the same transaction when the wallet is that pool's coin creator
-  const sw = mint && quote.isSol ? await sweepCreatorFeeIx(ctx, { payer: me, mint }).catch(() => null) : null;
-  const bucket = sw && sw.pool.coinCreator.equals(me) ? await poolCreatorFeeBucket(ctx, mint).catch(() => 0n) : 0n;
-  claimable.bucket = bucket; claimable.total += bucket;
+  const sw = mint ? await sweepCreatorFeeIx(ctx, { payer: me, mint, quote }).catch(() => null) : null;
+  const bucket = sw && sw.pool.coinCreator.equals(me) ? await poolCreatorFeeBucket(ctx, mint, quote).catch(() => 0n) : 0n;
+  // + the curve bucket of `mint` (v3 curves keep the creator fee on the curve until it is swept)
+  const cs = mint ? await sweepCurveCreatorFeeIx(ctx, { payer: me, mint, quote }).catch(() => null) : null;
+  const curveBucket = cs && cs.recipient.equals(vaultPdas(me).creatorVault) ? await curveCreatorFeeBucket(ctx, mint).catch(() => 0n) : 0n;
+  claimable.bucket = bucket; claimable.curveBucket = curveBucket; claimable.total += bucket + curveBucket;
   if (claimable.total <= BigInt(minLamports)) return { sig: "", claimedRaw: 0n, claimable };
-  const instructions = await claimInstructions(ctx, { creator: me, quote });
+  const instructions = await claimInstructions(ctx, { creator: me, quote, force: bucket > 0n || curveBucket > 0n });
   if (bucket > 0n) instructions.unshift(sw.ix);
+  if (curveBucket > 0n) instructions.unshift(cs.ix);
   if (!instructions.length) return { sig: "", claimedRaw: 0n, claimable };
-  const before = quote.isSol ? await ctx.connection.getBalance(me) : null;
+  // measure what actually landed (SOL balance / quote ATA), never trust the pre-read: fees keep accruing mid-flight
+  const quoteAta = quote.isSol ? null : getAssociatedTokenAddressSync(pk(quote.mint), me, false, quote.tokenProgram);
+  const readQuote = async () => { try { return BigInt((await ctx.connection.getTokenAccountBalance(quoteAta)).value.amount); } catch { return 0n; } };
+  const before = quote.isSol ? BigInt(await ctx.connection.getBalance(me)) : await readQuote();
   const sig = await sendTx(ctx, { instructions, payer: me, signers: [wallet], computeUnits: 200_000 });
-  let claimedRaw = claimable.total;
-  if (quote.isSol) { await sleep(1000); claimedRaw = BigInt(Math.max(0, (await ctx.connection.getBalance(me)) - before)); }
+  await sleep(1000);
+  const after = quote.isSol ? BigInt(await ctx.connection.getBalance(me)) : await readQuote();
+  const claimedRaw = after > before ? after - before : 0n;
   return { sig, claimedRaw, claimable };
 }
 
@@ -62,12 +72,13 @@ export async function claimCreatorFees(ctx, { wallet, quote = SOL_QUOTE, minLamp
 /// `creatorFees` bucket into the coin creator's AMM vault. Permissionless. The programs refuse to change a coin
 /// creator / its fee shares while the bucket is nonzero (6081 CreatorFeesNotSwept), so it goes FIRST in the
 /// fee-sharing transaction.
-export async function sweepCreatorFeeIx(ctx, { payer, mint }) {
-  const poolKey = canonicalPumpPoolPda(pk(mint));
+export async function sweepCreatorFeeIx(ctx, { payer, mint, quote: quoteAsset = SOL_QUOTE }) {
+  const poolKey = canonicalPumpPoolPda(pk(mint), quoteAsset.isSol ? undefined : pk(quoteAsset.mint));
   const pool = await ctx.amm.fetchPool(poolKey).catch(() => null);
   if (!pool) return null;                                   // still on the curve: nothing to sweep
-  const quote = pool.quoteMint, tokenProgram = TOKEN_PROGRAM_ID;
-  if (!quote.equals(NATIVE_MINT)) throw new Error("sweepCreatorFeeIx: SOL-quoted pools only");
+  // works for any quote: SOL, USDC ("stable" pairs) or a custom pair — the bucket is held in the pool's quote asset
+  const quote = pool.quoteMint, tokenProgram = quoteAsset.isSol ? TOKEN_PROGRAM_ID : (quoteAsset.tokenProgram || TOKEN_PROGRAM_ID);
+  if (quoteAsset.isSol && !quote.equals(NATIVE_MINT)) throw new Error("sweepCreatorFeeIx: pool is not SOL-quoted — pass its `quote`");
   const [globalConfig] = PublicKey.findProgramAddressSync([Buffer.from("global_config")], PUMP_AMM_PROGRAM_ID);
   const [recipient] = PublicKey.findProgramAddressSync([Buffer.from("creator_vault"), pool.coinCreator.toBuffer()], PUMP_AMM_PROGRAM_ID);
   const [eventAuthority] = PublicKey.findProgramAddressSync([Buffer.from("__event_authority")], PUMP_AMM_PROGRAM_ID);
@@ -89,10 +100,50 @@ export async function sweepCreatorFeeIx(ctx, { payer, mint }) {
 }
 
 
+/// pump `sweep_creator_fee` (bonding curve, newer than our pinned SDK, built raw from its IDL): v3 curve trades
+/// leave the creator fee on the curve itself until someone sweeps it into the creator vault. Permissionless.
+/// While that bucket is nonzero, `distribute_creator_fees` and every fee-sharing change fail with 6095
+/// CreatorFeesNotSwept — so this goes FIRST in the same transaction. Returns null once the coin has graduated.
+export async function sweepCurveCreatorFeeIx(ctx, { payer, mint, quote: quoteAsset = SOL_QUOTE }) {
+  const mintPk = pk(mint);
+  const curve = await ctx.online.fetchBondingCurve(mintPk).catch(() => null);
+  if (!curve || curve.complete) return null;
+  const quote = quoteAsset.isSol ? NATIVE_MINT : pk(quoteAsset.mint), tokenProgram = quoteAsset.isSol ? TOKEN_PROGRAM_ID : (quoteAsset.tokenProgram || TOKEN_PROGRAM_ID);
+  const [global] = PublicKey.findProgramAddressSync([Buffer.from("global")], PUMP_PROGRAM_ID);
+  const [bondingCurve] = PublicKey.findProgramAddressSync([Buffer.from("bonding-curve"), mintPk.toBuffer()], PUMP_PROGRAM_ID);
+  const [recipient] = PublicKey.findProgramAddressSync([Buffer.from("creator-vault"), curve.creator.toBuffer()], PUMP_PROGRAM_ID);
+  const [eventAuthority] = PublicKey.findProgramAddressSync([Buffer.from("__event_authority")], PUMP_PROGRAM_ID);
+  const keys = [
+    { pubkey: payer, isSigner: true, isWritable: true },
+    { pubkey: global, isSigner: false, isWritable: false },
+    { pubkey: mintPk, isSigner: false, isWritable: false },
+    { pubkey: quote, isSigner: false, isWritable: false },
+    { pubkey: tokenProgram, isSigner: false, isWritable: false },
+    { pubkey: ASSOCIATED_TOKEN_PROGRAM_ID, isSigner: false, isWritable: false },
+    { pubkey: SystemProgram.programId, isSigner: false, isWritable: false },
+    { pubkey: bondingCurve, isSigner: false, isWritable: true },
+    { pubkey: getAssociatedTokenAddressSync(quote, bondingCurve, true, tokenProgram), isSigner: false, isWritable: true },
+    { pubkey: recipient, isSigner: false, isWritable: true },
+    { pubkey: getAssociatedTokenAddressSync(quote, recipient, true, tokenProgram), isSigner: false, isWritable: true },
+    { pubkey: eventAuthority, isSigner: false, isWritable: false },
+    { pubkey: PUMP_PROGRAM_ID, isSigner: false, isWritable: false },
+  ];
+  return { ix: new TransactionInstruction({ programId: PUMP_PROGRAM_ID, keys, data: Buffer.from([32, 246, 191, 52, 8, 201, 73, 186]) }), bondingCurve, recipient };
+}
+
+/// The curve's un-swept creator-fee bucket (`BondingCurve.creator_fee`, u64 at byte 125 on v3 curves), in raw
+/// quote units. 0n on a legacy (shorter) curve account or once there is no curve to read.
+export async function curveCreatorFeeBucket(ctx, mint) {
+  const [bondingCurve] = PublicKey.findProgramAddressSync([Buffer.from("bonding-curve"), pk(mint).toBuffer()], PUMP_PROGRAM_ID);
+  const info = await ctx.connection.getAccountInfo(bondingCurve);
+  if (!info || info.data.length < 133) return 0n;
+  return info.data.readBigUInt64LE(125);
+}
+
 /// The pool's accrued creator-fee bucket (`Pool.creatorFees`, u64 at byte 279 since the v2 pools — newer than our
 /// pinned SDK's decoder). Raw quote units; 0n when the coin has no pool yet.
-export async function poolCreatorFeeBucket(ctx, mint) {
-  const info = await ctx.connection.getAccountInfo(canonicalPumpPoolPda(pk(mint)));
+export async function poolCreatorFeeBucket(ctx, mint, quote = SOL_QUOTE) {
+  const info = await ctx.connection.getAccountInfo(canonicalPumpPoolPda(pk(mint), quote.isSol ? undefined : pk(quote.mint)));
   if (!info || info.data.length < 287) return 0n;
   return info.data.readBigUInt64LE(279);
 }
@@ -130,24 +181,54 @@ export async function readSharingConfig(ctx, mint) {
   return { address: pda.toBase58(), version: Number(cfg.version ?? 0), admin: cfg.admin?.toBase58?.() || "", adminRevoked: Boolean(cfg.adminRevoked), editable: Number(cfg.version ?? 0) >= 2 && !cfg.adminRevoked, shareholders: (cfg.shareholders || []).map((s) => ({ address: s.address.toBase58(), shareBps: Number(s.shareBps?.toString?.() ?? s.shareBps) })) };
 }
 
-/// Fees waiting in a fee-sharing coin's vaults (curve + PumpSwap), in SOL.
+/// Fees waiting for a fee-sharing coin's shareholders, raw units of the coin's quote: the sharing config's vaults
+/// (it is the coin's creator on chain) + the un-swept buckets on the curve and in the pool.
+/// pump.fun's own `get_minimum_distributable_fee` view (and the SDK's `getMinimumDistributableFee`) only reads the
+/// lamport vault: on a token-quoted coin it answers 0 while the quote tokens pile up. Never gate on it there.
+export async function sharedFeesWaitingRaw(ctx, mint, quote = SOL_QUOTE) {
+  const [vaults, bucket, curveBucket] = await Promise.all([
+    creatorVaultBalances(ctx, { creator: feeSharingConfigPda(pk(mint)), quote }),
+    poolCreatorFeeBucket(ctx, mint, quote).catch(() => 0n),
+    curveCreatorFeeBucket(ctx, mint).catch(() => 0n),
+  ]);
+  return vaults.total + bucket + curveBucket;
+}
+
+/// The same for a SOL-quoted coin, in SOL.
 export async function sharedFeesWaiting(ctx, mint) {
-  const bn = await ctx.online.getCreatorVaultBalanceBothPrograms(feeSharingConfigPda(pk(mint)));
-  const bucket = await poolCreatorFeeBucket(ctx, mint).catch(() => 0n);
-  return (Number(bn.toString()) + Number(bucket)) / LAMPORTS;
+  return Number(await sharedFeesWaitingRaw(ctx, mint)) / LAMPORTS;
+}
+
+/// Instructions that move every fee in the vaults to the shareholders: both sweeps first, then the distribution.
+/// A token-quoted coin needs its `quote` (mint + token program): without it the SDK builds the SOL-only
+/// distribution, which succeeds and pays nothing.
+export async function distributeSharedInstructions(ctx, { mint, payer, quote = SOL_QUOTE }) {
+  const me = pk(payer);
+  const opts = { payer: me };
+  if (!quote.isSol) { opts.quoteMint = pk(quote.mint); opts.quoteTokenProgram = quote.tokenProgram; }
+  const { instructions } = await ctx.online.buildDistributeCreatorFeesInstructions(pk(mint), opts);
+  // v2 pools park creator fees in the pool itself until swept — sweep first (permissionless) so the distribution
+  // carries them; without it the bucket just grows
+  const sw = await sweepCreatorFeeIx(ctx, { payer: me, mint, quote }).catch(() => null);
+  if (sw) instructions.unshift(sw.ix);
+  // v3 curves do the same on the bonding curve: the distribution is refused (6095) until that bucket is swept
+  const cs = await sweepCurveCreatorFeeIx(ctx, { payer: me, mint, quote }).catch(() => null);
+  if (cs) instructions.unshift(cs.ix);
+  return instructions;
 }
 
 /// Permissionless: move every fee in the vaults to the shareholders. Any funded wallet can pay for it.
-export async function distributeSharedFees(ctx, { mint, wallet }) {
+/// `gainedRaw` is what landed in `wallet` (lamports, net of the network fee, or raw quote units) — measured, not
+/// pre-read: fees keep accruing mid-flight.
+export async function distributeSharedFees(ctx, { mint, wallet, quote = SOL_QUOTE }) {
   const me = wallet.publicKey;
-  const before = await ctx.connection.getBalance(me);
-  const { instructions } = await ctx.online.buildDistributeCreatorFeesInstructions(pk(mint), { payer: me });
-  // v2 pools park creator fees in the pool itself until swept — sweep first (permissionless) so the distribution
-  // carries them; without it the bucket just grows (6.3 SOL sat there unclaimed on $SLINGFOLIO before we noticed)
-  const sw = await sweepCreatorFeeIx(ctx, { payer: me, mint }).catch(() => null);
-  if (sw) instructions.unshift(sw.ix);
+  const quoteAta = quote.isSol ? null : getAssociatedTokenAddressSync(pk(quote.mint), me, false, quote.tokenProgram);
+  const read = async () => { if (quote.isSol) return BigInt(await ctx.connection.getBalance(me)); try { return BigInt((await ctx.connection.getTokenAccountBalance(quoteAta)).value.amount); } catch { return 0n; } };
+  const before = await read();
+  const instructions = await distributeSharedInstructions(ctx, { mint, payer: me, quote });
   const sig = await sendTx(ctx, { instructions, payer: me, signers: [wallet], computeUnits: 400_000 });
   await sleep(1200);
-  const after = await ctx.connection.getBalance(me);
-  return { sig, gainedSol: Math.max(0, (after - before) / LAMPORTS) };
+  const after = await read();
+  const gainedRaw = after > before ? after - before : 0n;
+  return { sig, gainedRaw, gainedSol: quote.isSol ? Number(gainedRaw) / LAMPORTS : 0 };
 }

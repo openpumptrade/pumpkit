@@ -165,6 +165,8 @@ await writeFeeSharing(ctx, { wallet: engine, mint, shareholders: [
   { address: mainWallet, shareBps: 1000 },
 ] });                                                                          // pump.fun revokes the admin: locked forever
 await distributeSharedFees(ctx, { mint, wallet: anyFundedWallet });              // permissionless, every round
+// a coin paired with a token (not SOL): pass its quote, or nothing is paid out
+await distributeSharedFees(ctx, { mint, wallet: anyFundedWallet, quote: await resolveQuote(ctx, quoteMint) });
 ```
 
 ## CLI
@@ -203,7 +205,7 @@ Run without arguments for the full list. Everything that moves funds needs `--ye
 | `engine` | `createScheduler` (global clock), `advisoryLock` (Postgres, keep-alive), `collectFees`, `buybackBurnRound`, `claimBuyAirdropRound` |
 | `pumpfun/curve` | `pumpGlobals`, `taxConfig`, `SOL_QUOTE`, `resolveQuote`, `fetchQuoteCatalog`, `loadCurve`, `isGraduated`, `estimateCurveBuy`, `curveBuy/curveSell`, `buildCurveBuy/buildCurveSell` (unsigned) |
 | `pumpfun/pumpswap` | `pumpswapBuy/pumpswapSell`, `buildPumpswapBuy/Sell`, `poolOf` |
-| `pumpfun/fees` | `creatorVaultBalances`, `claimInstructions`, `claimCreatorFees` (pass `mint` to also sweep a v2 pool's bucket), `sweepCreatorFeeIx`, `poolCreatorFeeBucket`; fee sharing: `feeSharingInstructions`, `writeFeeSharing`, `readSharingConfig`, `sharedFeesWaiting`, `distributeSharedFees` (permissionless) |
+| `pumpfun/fees` | `creatorVaultBalances`, `claimInstructions`, `claimCreatorFees` (pass `mint` to also sweep a v2 pool's bucket), `sweepCreatorFeeIx`, `poolCreatorFeeBucket`; fee sharing: `feeSharingInstructions`, `writeFeeSharing`, `readSharingConfig`, `sharedFeesWaiting` (SOL) / `sharedFeesWaitingRaw` (any quote), `distributeSharedInstructions`, `distributeSharedFees` (permissionless; pass `quote` on a token-quoted coin) |
 | `pumpfun/create` | `uploadIpfs`, `pumpMetadata` (self-hosted fallback), `buildCreate` (SOL or custom pair, tax), `simulateCreate`, `createCoin` (custodial + dev buy → user), `buildLaunchTxs` (trustless, unsigned), `staticLaunchAccounts` (ALT contents) |
 | `pumpfun/market` | `fetchCoinInfo` (DexScreener fallback — pump.fun's `/coins/<mint>` is gone), `fetchMarkets`, `searchTokens`, `fetchCandles`, `fetchTrades`, `fetchTopHoldersList` |
 | `pumpfun/verify` | `verifyLaunch` — browser-side check of the launch bytes BEFORE the wallet signs (pure web3.js) |
@@ -229,6 +231,7 @@ Each one cost real money or a production incident.
 13. **A slow public RPC reports "block height exceeded" for a tx that landed.** `sendTx` / `jupiterSwap` check the signature status before throwing — retrying blindly would do the buy twice.
 14. **Some public RPCs refuse `getTokenAccountBalance`** → `tokenBalanceRaw` falls back to reading the token account bytes.
 15. **`pump.fun/api/ipfs` answers servers with a Cloudflare challenge** (403 "Just a moment…", seen Nov 2026, from home and datacenter IPs alike). `uploadIpfs` throws `code: "IPFS_BLOCKED"`; a coin's URI can be any public URL, so host the `pumpMetadata(...)` JSON and the image yourself and launch with that URL.
+16. **Fee sharing on a token-quoted coin reads as empty.** pump.fun's `get_minimum_distributable_fee` view (and the SDK's `getMinimumDistributableFee`) only looks at the lamport vault, so a coin paired with a token always reports 0 distributable while the quote tokens pile up, and a distribution built without `quoteMint` / `quoteTokenProgram` fails ("The mint does not match the bonding curve"). Use `sharedFeesWaitingRaw(ctx, mint, quote)` and pass `quote` to `distributeSharedFees`.
 
 ## Development
 

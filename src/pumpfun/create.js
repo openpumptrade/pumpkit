@@ -1,10 +1,10 @@
 import { ComputeBudgetProgram, Keypair, PublicKey, SystemProgram } from "@solana/web3.js";
 import { ASSOCIATED_TOKEN_PROGRAM_ID, TOKEN_2022_PROGRAM_ID } from "@solana/spl-token";
-import { BN, LAMPORTS, UA, getBuyTokenAmountFromSolAmount, newBondingCurve, pk } from "../context.js";
+import { BN, LAMPORTS, UA, bondingCurvePda, canonicalPumpPoolPda, getBuyTokenAmountFromSolAmount, newBondingCurve, pk } from "../context.js";
 import { compileUnsigned, sendTx, simulate } from "../tx.js";
 import { mintProgramId, tokenBalanceSettled } from "../token.js";
 import { transferAllTokens } from "../transfer.js";
-import { SOL_QUOTE, curveBuy, pumpGlobals } from "./curve.js";
+import { SOL_QUOTE, curveBuy, isSolQuote, pumpGlobals } from "./curve.js";
 
 /// Launching coins: metadata → IPFS, create_v2 (SOL pair or custom pair, optional tax), the custodial launch
 /// (engine wallet signs) and the trustless launch (the USER's browser signs; the server only builds + relays).
@@ -52,19 +52,49 @@ export function pumpMetadata({ name, symbol, description, image, twitter, telegr
   };
 }
 
+/// A quote that is itself a pump.fun coin (a "nested pair") is not on pump.fun's quote whitelist: create_v2 answers
+/// UnsupportedQuoteMint (6063) unless the quote's own accounts follow the ones the SDK appends: its bonding curve
+/// and, once it has graduated, its canonical pool and that pool's two vaults. 5 min cache per quote.
+const ancestry = new Map();
+export async function nestedAncestry(ctx, quoteMint) {
+  const quotePk = pk(quoteMint), key = quotePk.toBase58();
+  const hit = ancestry.get(key);
+  if (hit && Date.now() - hit.at < 300_000) return hit.metas;
+  const ro = (pubkey) => ({ pubkey, isSigner: false, isWritable: false });
+  const metas = [];
+  const curvePk = bondingCurvePda(quotePk);
+  if (await ctx.connection.getAccountInfo(curvePk)) {
+    const bc = await ctx.online.fetchBondingCurve(quotePk);
+    metas.push(ro(curvePk));
+    if (bc.complete) {
+      const poolPk = canonicalPumpPoolPda(quotePk, isSolQuote(bc.quoteMint) ? undefined : bc.quoteMint);
+      const pool = await ctx.amm.fetchPool(poolPk);
+      metas.push(ro(poolPk), ro(pool.poolBaseTokenAccount), ro(pool.poolQuoteTokenAccount));
+    }
+  }
+  ancestry.set(key, { at: Date.now(), metas });
+  return metas;
+}
+
 /// create_v2 for a coin paired with SOL (default) or quoted in a custom pair, optionally with its own creator
 /// fee (`taxBps`, custom pairs only — pump.fun ignores it on SOL/USDC). SDK 2.x appends the pair's accounts itself.
-export async function buildCreate(ctx, { mint, name, symbol, uri, creator, user, quote = SOL_QUOTE, taxBps = 0 }) {
+/// `holderReward: true` creates a holder rewards coin: the creator fee is paid out to holders by pump.fun and the
+/// choice is permanent. pump.fun can switch these off globally (`taxConfig().holderRewards`); the create then fails.
+export async function buildCreate(ctx, { mint, name, symbol, uri, creator, user, quote = SOL_QUOTE, taxBps = 0, holderReward = false }) {
   if (Buffer.byteLength(symbol) > SYMBOL_MAX_BYTES) throw new Error(`ticker over ${SYMBOL_MAX_BYTES} bytes`);
-  const args = { mint: pk(mint), name, symbol, uri, creator: pk(creator), user: pk(user), mayhemMode: false };
+  const args = { mint: pk(mint), name, symbol, uri, creator: pk(creator), user: pk(user), mayhemMode: false, ...(holderReward ? { holderReward: true } : {}) };
   if (quote.isSol) return ctx.sdk.createV2Instruction(args);
-  return ctx.sdk.createV2Instruction({ ...args, quoteMint: pk(quote.mint), quoteTokenProgram: quote.tokenProgram, creatorFeeBps: taxBps ? new BN(taxBps) : undefined });
+  const ix = await ctx.sdk.createV2Instruction({ ...args, quoteMint: pk(quote.mint), quoteTokenProgram: quote.tokenProgram, creatorFeeBps: taxBps ? new BN(taxBps) : undefined });
+  const { global } = await pumpGlobals(ctx);
+  const whitelisted = (global.whitelistedQuoteMints || []).some((m) => m.equals?.(pk(quote.mint)));
+  if (!whitelisted) ix.keys.push(...(await nestedAncestry(ctx, quote.mint)));
+  return ix;
 }
 
 /// Free dry run of a create from any funded payer — catches SymbolTooLong & co. before spending.
-export async function simulateCreate(ctx, { name, symbol, uri = "https://example.com/x.json", payer, quote = SOL_QUOTE, taxBps = 0 }) {
+export async function simulateCreate(ctx, { name, symbol, uri = "https://example.com/x.json", payer, quote = SOL_QUOTE, taxBps = 0, holderReward = false }) {
   const mint = Keypair.generate().publicKey;
-  const ix = await buildCreate(ctx, { mint, name, symbol, uri, creator: payer, user: payer, quote, taxBps });
+  const ix = await buildCreate(ctx, { mint, name, symbol, uri, creator: payer, user: payer, quote, taxBps, holderReward });
   return simulate(ctx, { instructions: [ix], payer, computeUnits: 400_000 });
 }
 
@@ -98,20 +128,26 @@ export async function createCoin(ctx, { wallet, name, symbol, uri, quote = SOL_Q
 /// generated in the browser — only its pubkey comes here; nothing is signed server-side. Over 1232 bytes the
 /// dev buy moves to a second tx unless a lookup table (`lookupTables`) is passed. The browser verifies the
 /// bytes with ./verify.js BEFORE signing; the server relays with tx.relaySigned and proves the fee on chain.
-export async function buildLaunchTxs(ctx, { user, mint, name, symbol, uri, devBuyLamports = 0n, feeLamports = 0, treasury, slippagePct = ctx.slippagePct, lookupTables = [] }) {
+/// `holderReward` makes it a holder rewards coin. `quote` launches on a custom pair; the dev buy is SOL-pair only
+/// (on a custom pair the user has to hold the quote token first, so buy after the launch instead).
+export async function buildLaunchTxs(ctx, { user, mint, name, symbol, uri, devBuyLamports = 0n, feeLamports = 0, treasury, slippagePct = ctx.slippagePct, lookupTables = [], holderReward = false, quote = SOL_QUOTE }) {
   const userPk = pk(user), mintPk = pk(mint);
   const { global, feeConfig } = await pumpGlobals(ctx);
   const pre = [];
   if (feeLamports > 0) { if (!treasury) throw new Error("feeLamports without a treasury"); pre.push(SystemProgram.transfer({ fromPubkey: userPk, toPubkey: pk(treasury), lamports: Number(feeLamports) })); }
   let createIx, buyIxs = [];
-  if (devBuyLamports > 0n) {
+  const flags = holderReward ? { holderReward: true } : {};
+  if (!quote.isSol) {
+    if (devBuyLamports > 0n) throw new Error("a dev buy is only supported on SOL-paired launches");
+    createIx = await buildCreate(ctx, { mint: mintPk, name, symbol, uri, creator: userPk, user: userPk, quote, holderReward });
+  } else if (devBuyLamports > 0n) {
     const solAmount = new BN(devBuyLamports.toString());
     // the curve is brand new, so the quote is exact; slippage only covers someone sniping in the same block
     const spend = solAmount.muln(10_000).divn(10_000 + Math.round(slippagePct * 100));
     const amount = getBuyTokenAmountFromSolAmount({ global, feeConfig, mintSupply: global.tokenTotalSupply, bondingCurve: newBondingCurve(global), amount: spend, quoteMint: PublicKey.default });
-    [createIx, ...buyIxs] = await ctx.sdk.createV2AndBuyInstructions({ global, mint: mintPk, name, symbol, uri, creator: userPk, user: userPk, amount, solAmount, mayhemMode: false });
+    [createIx, ...buyIxs] = await ctx.sdk.createV2AndBuyInstructions({ global, mint: mintPk, name, symbol, uri, creator: userPk, user: userPk, amount, solAmount, mayhemMode: false, ...flags });
   } else {
-    createIx = await ctx.sdk.createV2Instruction({ mint: mintPk, name, symbol, uri, creator: userPk, user: userPk, mayhemMode: false });
+    createIx = await ctx.sdk.createV2Instruction({ mint: mintPk, name, symbol, uri, creator: userPk, user: userPk, mayhemMode: false, ...flags });
   }
   const one = await compileUnsigned(ctx, { payer: userPk, instructionSets: [[...pre, createIx, ...buyIxs]], computeUnits: buyIxs.length ? 400_000 : 250_000, lookupTables }).catch(() => null);
   if (one) return { ...one, split: false };
