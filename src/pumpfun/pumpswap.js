@@ -1,6 +1,7 @@
 import { BN, PUMP_AMM_SDK, canonicalPumpPoolPda, pk } from "../context.js";
 import { sendTx } from "../tx.js";
 import { SOL_QUOTE } from "./curve.js";
+import { assertLiveFeeRecipients } from "./protocol.js";
 
 /// PumpSwap — where a coin trades after graduation. The canonical pool is derived from the mint (+ quote).
 
@@ -13,6 +14,7 @@ export async function buildPumpswapBuy(ctx, { user, mint, quoteAmountRaw, quote 
   const poolPk = poolOf({ mint, quote, pool });
   const state = await ctx.amm.swapSolanaState(poolPk, pk(user));
   const instructions = await PUMP_AMM_SDK.buyQuoteInput(state, new BN(quoteAmountRaw.toString()), slippagePct);
+  assertLiveFeeRecipients(instructions, "PumpSwap buy");
   return { instructions, pool: poolPk.toBase58() };
 }
 
@@ -27,6 +29,7 @@ export async function buildPumpswapSell(ctx, { user, mint, tokenAmountRaw, quote
   const poolPk = poolOf({ mint, quote, pool });
   const state = await ctx.amm.swapSolanaState(poolPk, pk(user));
   const instructions = await PUMP_AMM_SDK.sellBaseInput(state, new BN(tokenAmountRaw.toString()), slippagePct);
+  assertLiveFeeRecipients(instructions, "PumpSwap sell");
   return { instructions, pool: poolPk.toBase58() };
 }
 

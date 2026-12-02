@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="assets/banner.svg" alt="pumpkit — Solana / pump.fun building blocks, pulled out of engines running in production" width="100%">
+  <img src="assets/banner.png" alt="pumpkit — Solana / pump.fun building blocks, pulled out of engines running in production" width="100%">
 </p>
 
 <p align="center">
@@ -184,6 +184,7 @@ node bin/pumpkit.js airdrop <holdersOfMint> --reward <mint> --amount 5000000 --y
 node bin/pumpkit.js airdrop <holdersOfMint> --sol 1.5 --yes
 node bin/pumpkit.js fee-split <mint> <engine>:9000 <main>:1000 --yes   # on-chain, locked forever
 node bin/pumpkit.js simulate-create "name" "TICKER13CHARS"             # free, no wallet
+node bin/pumpkit.js protocol [mint]                    # live fee recipients, rotation status, block 0 tax
 ```
 
 Run without arguments for the full list. Everything that moves funds needs `--yes`.
@@ -208,6 +209,7 @@ Run without arguments for the full list. Everything that moves funds needs `--ye
 | `pumpfun/fees` | `creatorVaultBalances`, `claimInstructions`, `claimCreatorFees` (pass `mint` to also sweep a v2 pool's bucket), `sweepCreatorFeeIx`, `poolCreatorFeeBucket`; fee sharing: `feeSharingInstructions`, `writeFeeSharing`, `readSharingConfig`, `sharedFeesWaiting` (SOL) / `sharedFeesWaitingRaw` (any quote), `distributeSharedInstructions`, `distributeSharedFees` (permissionless; pass `quote` on a token-quoted coin) |
 | `pumpfun/create` | `uploadIpfs`, `pumpMetadata` (self-hosted fallback), `buildCreate` (SOL or custom pair, tax), `simulateCreate`, `createCoin` (custodial + dev buy → user), `buildLaunchTxs` (trustless, unsigned), `staticLaunchAccounts` (ALT contents) |
 | `pumpfun/market` | `fetchCoinInfo` (DexScreener fallback — pump.fun's `/coins/<mint>` is gone), `fetchMarkets`, `searchTokens`, `fetchCandles`, `fetchTrades`, `fetchTopHoldersList` |
+| `pumpfun/protocol` | `feeRecipients` (live, from chain: pump / mayhem / buyback / PumpSwap), `pickFeeRecipient`, `assertLiveFeeRecipients` / `retiredRecipientsIn` (catch a retired recipient before the send), `block0TaxBps`, `block0Tax` (rate, creation slot, exempt creator), `protocolStatus` |
 | `pumpfun/verify` | `verifyLaunch` — browser-side check of the launch bytes BEFORE the wallet signs (pure web3.js) |
 
 ## Gotchas baked in (do not undo them)
@@ -232,6 +234,20 @@ Each one cost real money or a production incident.
 14. **Some public RPCs refuse `getTokenAccountBalance`** → `tokenBalanceRaw` falls back to reading the token account bytes.
 15. **`pump.fun/api/ipfs` answers servers with a Cloudflare challenge** (403 "Just a moment…", seen Nov 2026, from home and datacenter IPs alike). `uploadIpfs` throws `code: "IPFS_BLOCKED"`; a coin's URI can be any public URL, so host the `pumpMetadata(...)` JSON and the image yourself and launch with that URL.
 16. **Fee sharing on a token-quoted coin reads as empty.** pump.fun's `get_minimum_distributable_fee` view (and the SDK's `getMinimumDistributableFee`) only looks at the lamport vault, so a coin paired with a token always reports 0 distributable while the quote tokens pile up, and a distribution built without `quoteMint` / `quoteTokenProgram` fails ("The mint does not match the bonding curve"). Use `sharedFeesWaitingRaw(ctx, mint, quote)` and pass `quote` to `distributeSharedFees`.
+17. **pump.fun rotated its protocol fee recipients on Nov 25 2026.** The 8 old addresses stopped working for the bonding curve and PumpSwap alike; mayhem and buyback recipients did not change. pumpkit's builders take the recipient from the on-chain `Global` / `GlobalConfig`, so they followed the rotation by themselves, but `pump-sdk` (4.3.1 included) still defaults its `get*InstructionRaw` helpers to the old list, and anything with a hardcoded recipient fails. Every trade and launch builder runs `assertLiveFeeRecipients`, which throws `RETIRED_FEE_RECIPIENT` before the send. The new recipients are program-owned accounts, so they no longer work as a "funded payer" for free simulations.
+18. **Block 0 tax (live Nov 27 2026, rate 0 for now).** An extra protocol fee on trades in a coin's creation slot by anyone but the wallet passed as `creator` to `create_v2`. No interface change, but: read the rate live (`block0TaxBps`, it is appended to `Global` after the SDK's IDL), a quote for a same-slot snipe must add it (`block0Tax(ctx, {mint, user}).extraFeeBps(slot)`), `creator` can never be the default pubkey, and on holder rewards coins the `creator` argument now matters (it is the exempt wallet). Curves grew to 206 bytes: the next trade on an older curve pays ~0.00028 SOL of rent.
+
+## Protocol updates tracked
+
+| date | change | where it lives |
+|---|---|---|
+| 2026-11-27 | Block 0 tax (rate 0 until announced), `tax_exempt_creator` | `pumpfun/protocol`: `block0Tax`, `block0TaxBps` |
+| 2026-11-25 | Protocol fee recipient rotation, 8 new recipients for pump and PumpSwap | `pumpfun/protocol`: `feeRecipients`, `assertLiveFeeRecipients` |
+| 2026-10-13 | Pump coins as quote mints, depth 2 | `pumpfun/create`: `nestedAncestry`, `buildCreate` |
+| 2026-10-08 | Fees kept on the curve / pool until swept | `pumpfun/fees`: `sweepCreatorFeeIx`, `sweepCurveCreatorFeeIx` |
+| 2026-09-12 | Holder rewards coins | `pumpfun/create`: `holderReward`, `taxConfig().holderRewards` |
+
+`node bin/pumpkit.js protocol` prints the live state. Source: [pump-fun/pump-public-docs](https://github.com/pump-fun/pump-public-docs).
 
 ## Development
 
@@ -246,6 +262,6 @@ Conventions for contributors and Claude Code sessions are in [`CLAUDE.md`](CLAUD
 
 ## Versions
 
-`@pump-fun/pump-sdk` 2.0.0 · `@pump-fun/pump-swap-sdk` 1.20.0 · `@solana/web3.js` 1.99 · `@solana/spl-token` 0.4.15 — the combination every live engine of ours runs on.
+`@pump-fun/pump-sdk` 4.3.1 · `@pump-fun/pump-swap-sdk` 2.2.0 · `@solana/web3.js` 1.99 · `@solana/spl-token` 0.4.15 — the combination every live engine of ours runs on.
 
-<p align="center"><img src="assets/logo.svg" alt="" width="56"><br><sub>pumpkit · <a href="LICENSE">MIT</a> · <a href="https://pumpkit-phi.vercel.app">pumpkit-phi.vercel.app</a></sub></p>
+<p align="center"><img src="assets/logo.png" alt="" width="56"><br><sub>pumpkit · <a href="LICENSE">MIT</a> · <a href="https://pumpkit-phi.vercel.app">pumpkit-phi.vercel.app</a></sub></p>

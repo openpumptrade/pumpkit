@@ -5,6 +5,7 @@ import { compileUnsigned, sendTx, simulate } from "../tx.js";
 import { mintProgramId, tokenBalanceSettled } from "../token.js";
 import { transferAllTokens } from "../transfer.js";
 import { SOL_QUOTE, curveBuy, isSolQuote, pumpGlobals } from "./curve.js";
+import { assertLiveFeeRecipients } from "./protocol.js";
 
 /// Launching coins: metadata → IPFS, create_v2 (SOL pair or custom pair, optional tax), the custodial launch
 /// (engine wallet signs) and the trustless launch (the USER's browser signs; the server only builds + relays).
@@ -78,10 +79,13 @@ export async function nestedAncestry(ctx, quoteMint) {
 
 /// create_v2 for a coin paired with SOL (default) or quoted in a custom pair, optionally with its own creator
 /// fee (`taxBps`, custom pairs only — pump.fun ignores it on SOL/USDC). SDK 2.x appends the pair's accounts itself.
+/// `creator` is also stored as the curve's `tax_exempt_creator` (the one wallet that skips the block 0 tax, see
+/// protocol.js), on holder rewards coins too, and must never be the default pubkey.
 /// `holderReward: true` creates a holder rewards coin: the creator fee is paid out to holders by pump.fun and the
 /// choice is permanent. pump.fun can switch these off globally (`taxConfig().holderRewards`); the create then fails.
 export async function buildCreate(ctx, { mint, name, symbol, uri, creator, user, quote = SOL_QUOTE, taxBps = 0, holderReward = false }) {
   if (Buffer.byteLength(symbol) > SYMBOL_MAX_BYTES) throw new Error(`ticker over ${SYMBOL_MAX_BYTES} bytes`);
+  if (pk(creator).equals(PublicKey.default)) throw new Error("creator cannot be the default pubkey (it becomes the tax-exempt creator)");
   const args = { mint: pk(mint), name, symbol, uri, creator: pk(creator), user: pk(user), mayhemMode: false, ...(holderReward ? { holderReward: true } : {}) };
   if (quote.isSol) return ctx.sdk.createV2Instruction(args);
   const ix = await ctx.sdk.createV2Instruction({ ...args, quoteMint: pk(quote.mint), quoteTokenProgram: quote.tokenProgram, creatorFeeBps: taxBps ? new BN(taxBps) : undefined });
@@ -149,6 +153,7 @@ export async function buildLaunchTxs(ctx, { user, mint, name, symbol, uri, devBu
   } else {
     createIx = await ctx.sdk.createV2Instruction({ mint: mintPk, name, symbol, uri, creator: userPk, user: userPk, mayhemMode: false, ...flags });
   }
+  assertLiveFeeRecipients([createIx, ...buyIxs], "launch");
   const one = await compileUnsigned(ctx, { payer: userPk, instructionSets: [[...pre, createIx, ...buyIxs]], computeUnits: buyIxs.length ? 400_000 : 250_000, lookupTables }).catch(() => null);
   if (one) return { ...one, split: false };
   if (!buyIxs.length) throw new Error("launch transaction too large — shorten the name / ticker");

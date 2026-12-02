@@ -4,6 +4,7 @@ import {
   createContext, pumpGlobals, taxConfig, mintInfo, mintProgramId, totalSupply, loadCurve, isGraduated, fetchCoinInfo, fetchMarkets,
   getUsdPrice, WSOL_MINT, PUMP_MINT, creatorVaultBalances, readSharingConfig, sharedFeesWaiting, estimateCurveBuy, topHolders, simulateCreate, newWallet,
   encryptSecret, decryptSecret, proRata, verify, buildLaunchTxs, SYMBOL_MAX_BYTES, lamportsOf,
+  protocolStatus, block0Tax, buildCurveBuy, retiredRecipientsIn, assertLiveFeeRecipients, RETIRED_FEE_RECIPIENTS, simulate, pk,
 } from "../src/index.js";
 
 /// Read-only smoke test against mainnet: no keys, nothing moves. `node scripts/smoke.js [mint]`
@@ -29,8 +30,20 @@ await step("sharedFeesWaiting", async () => `${await sharedFeesWaiting(ctx, mint
 await step("PUMP_MINT is not a curve coin (isGraduated → null)", async () => String(await isGraduated(ctx, PUMP_MINT)));
 await step("estimateCurveBuy (null when graduated)", async () => JSON.stringify(await estimateCurveBuy(ctx, { mint, quoteAmountRaw: 10_000_000n }), (_, v) => (typeof v === "bigint" ? v.toString() : v)));
 await step("topHolders", async () => `${(await topHolders(ctx, { mint, limit: 5 })).length} wallets`);
-// a free simulation still needs a FUNDED payer (a random key → AccountNotFound): pump.fun's own fee recipient is public and loaded
-const payer = global?.feeRecipient || Keypair.generate().publicKey;
+// a free simulation still needs a FUNDED system wallet as payer (a random key → AccountNotFound). pump.fun's fee
+// recipients used to do; since the Nov 2026 rotation they are program-owned accounts (InvalidAccountForFee), so the
+// default is a large exchange wallet. Nothing is signed or sent. Override with SMOKE_PAYER.
+const payer = pk(process.env.SMOKE_PAYER || "5tzFkiKscXHK5ZXCGbXZxdw7gTjjD1mBwuoFbhUvuAi9");
+await step("protocolStatus (fee recipient rotation + block 0 tax)", async () => { const s = await protocolStatus(ctx); return `rotated=${s.rotation.rotated} · pump ${s.feeRecipients.pump.length} · pumpswap ${s.feeRecipients.pumpswap.length} · mayhem ${s.feeRecipients.mayhem.length} · buyback ${s.feeRecipients.buyback.length} · not in pumpkit's list: ${s.rotation.notInPumpkitList.length} · block0 ${s.block0Tax.bps} bps`; });
+await step("block0Tax for the coin", async () => { const t = await block0Tax(ctx, { mint, user: payer }); return `created at slot ${t.createdAtSlot} · exempt creator ${t.taxExemptCreator ? t.taxExemptCreator.slice(0, 6) + "…" : "none (pre-upgrade curve)"} · extra fee now ${t.extraFeeBps(await ctx.connection.getSlot())} bps`; });
+await step("curve buy simulated on chain with a live fee recipient", async () => {
+  if (curve === null || await isGraduated(ctx, mint)) return "skipped (graduated)";
+  const b = await buildCurveBuy(ctx, { user: payer, mint, quoteAmountRaw: 10_000_000n });
+  const r = await simulate(ctx, { instructions: b.instructions, payer });
+  if (!r.ok) throw new Error(`simulation failed: ${r.error}`);
+  return `ok · ${r.units} CU · retired recipients named: ${retiredRecipientsIn(b.instructions).length}`;
+});
+await step("guard refuses a retired fee recipient", () => { try { assertLiveFeeRecipients([{ keys: [{ pubkey: pk(RETIRED_FEE_RECIPIENTS[0]) }] }]); return "NOT refused"; } catch (e) { return `refused: ${e.code}`; } });
 await step(`simulateCreate (${SYMBOL_MAX_BYTES}-byte ticker ok)`, async () => { const r = await simulateCreate(ctx, { name: "pumpkit test", symbol: "A".repeat(SYMBOL_MAX_BYTES), payer }); return `ok=${r.ok} ${r.error || ""} ${r.units} CU ${r.bytes}b`; });
 await step("simulateCreate (14-byte ticker refused)", async () => { try { await simulateCreate(ctx, { name: "x", symbol: "A".repeat(14), payer }); return "NOT refused"; } catch (e) { return `refused locally: ${e.message}`; } });
 await step("buildLaunchTxs (trustless, unsigned) + verify", async () => {

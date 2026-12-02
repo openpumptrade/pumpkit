@@ -3,6 +3,7 @@ import { TOKEN_2022_PROGRAM_ID, TOKEN_PROGRAM_ID } from "@solana/spl-token";
 import { BN, PUMP_DECIMALS, WSOL_MINT, getBuyTokenAmountFromSolAmount, getSellSolAmountFromTokenAmount, pk } from "../context.js";
 import { sendTx } from "../tx.js";
 import { mintProgramId } from "../token.js";
+import { assertLiveFeeRecipients } from "./protocol.js";
 
 /// The bonding curve: globals, quote assets, estimates, buys and sells while a coin has not graduated.
 
@@ -91,6 +92,7 @@ export async function buildCurveBuy(ctx, { user, mint, quoteAmountRaw, quote = S
   const instructions = quote.isSol
     ? await ctx.sdk.buyInstructions({ ...common, solAmount: quoteAmount })
     : await ctx.sdk.buyV2Instructions({ ...common, quoteAmount, quoteTokenProgram: quote.tokenProgram });
+  assertLiveFeeRecipients(instructions, "curve buy");
   return { instructions, expectedTokensRaw: BigInt(amount.toString()) };
 }
 
@@ -111,6 +113,7 @@ export async function buildCurveSell(ctx, { user, mint, tokenAmountRaw, programI
   const amount = new BN(tokenAmountRaw.toString());
   const solAmount = getSellSolAmountFromTokenAmount({ global, feeConfig, mintSupply: st.bondingCurve.tokenTotalSupply, bondingCurve: st.bondingCurve, amount });
   const instructions = await ctx.sdk.sellInstructions({ global, bondingCurveAccountInfo: st.bondingCurveAccountInfo, bondingCurve: st.bondingCurve, mint: mintPk, user: userPk, amount, solAmount, slippage: slippagePct, tokenProgram: programId, mayhemMode: false });
+  assertLiveFeeRecipients(instructions, "curve sell");
   return { instructions, expectedQuoteRaw: BigInt(solAmount.toString()) };
 }
 

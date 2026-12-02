@@ -48,6 +48,6 @@ export function createContext({
     sdk: new PumpSdk(),
     online: new OnlinePumpSdk(connection),
     amm: new OnlinePumpAmmSdk(connection),
-    caches: { mintProgram: new Map(), globals: { at: 0 }, price: new Map(), catalog: { at: 0, map: new Map() }, markets: new Map() },
+    caches: { mintProgram: new Map(), globals: { at: 0 }, price: new Map(), catalog: { at: 0, map: new Map() }, markets: new Map(), protocol: { at: 0 } },
   };
 }

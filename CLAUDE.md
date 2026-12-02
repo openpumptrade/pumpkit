@@ -20,6 +20,15 @@ instead of re-implementing claims, buys, burns, airdrops and launches. Read `REA
   through `ctx.snapshotConnection` (SNAPSHOT_RPC_URL). `.env` is gitignored; copy `.env.example`.
 - Anything that signs is tested by hand with `bin/pumpkit.js … --yes` on a throwaway wallet and tiny amounts.
 
+## Keeping up with pump.fun
+- Protocol changes are announced in `pump-fun/pump-public-docs` (README release notes + `docs/`). When one lands: handle it in
+  `src/pumpfun/protocol.js` (or the module it touches), add a row to "Protocol updates tracked" and a gotcha in `README.md`,
+  and a card in the site's PROTOCOL UPDATES panel.
+- Fee recipients are never hardcoded in a builder: they come from the on-chain Global / GlobalConfig. `assertLiveFeeRecipients`
+  runs in every trade and launch builder.
+- `npm run site:sync` regenerates `site/tools.js` from `src/` (every export, its signature and its `///` comment), so a new
+  tool shows up on the site once it has a doc comment. Deploy the site by hand from `site/`.
+
 ## This repo is public
 Only tools, examples and gotchas live here. No internal reports, project lists or lessons: those are kept elsewhere
 and nothing from them is copied in.

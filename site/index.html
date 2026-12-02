@@ -3,12 +3,14 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>pumpkit — Solana / pump.fun building blocks</title>
-<meta name="description" content="Claims, buys, burns, airdrops, holder snapshots, launches and fee sharing for Solana and pump.fun. Plain JavaScript, pulled out of engines running in production.">
+<title>pumpkit — every Solana / pump.fun tool, in one kit</title>
+<meta name="description" content="Trade, launch, claim fees, snapshot holders, airdrop and burn on Solana and pump.fun. Plain JavaScript tools sorted by what you want to do, kept current with every pump.fun program update.">
 <meta property="og:title" content="pumpkit">
-<meta property="og:description" content="Solana / pump.fun building blocks, pulled out of engines running in production.">
-<meta property="og:image" content="assets/banner.svg">
-<link rel="icon" type="image/svg+xml" href="assets/logo.svg">
+<meta property="og:description" content="Every Solana / pump.fun tool, sorted by what you want to do. Pulled out of engines running in production.">
+<meta property="og:image" content="https://pumpkit-phi.vercel.app/assets/banner.png">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" type="image/png" href="assets/logo.png">
+<link rel="apple-touch-icon" href="assets/logo.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&display=swap" rel="stylesheet">
@@ -17,153 +19,311 @@
   --bg:#0b0f0c; --bg2:#0f1612; --panel:#131c16; --shadow:#050806; --line:#24382b; --line2:#35513e;
   --txt:#e8f5ea; --mut:#8fa898; --dim:#5f7868;
   --g:#4ade80; --gd:#16a34a; --gdd:#166534; --gl:#bbf7d0; --amb:#fbbf24; --red:#f87171; --blu:#7dd3fc; --vio:#c4b5fd;
-  --px:4px;
+  --px:4px; --side:264px;
   --pixel:"Press Start 2P",ui-monospace,Menlo,monospace;
   --mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
 }
 *{box-sizing:border-box}
-html{scroll-behavior:smooth}
-body{margin:0;background:var(--bg);color:var(--txt);font-family:var(--mono);font-size:15px;line-height:1.65;
+html{scroll-behavior:smooth;scroll-padding-top:76px}
+body{margin:0;background:var(--bg);color:var(--txt);font-family:var(--mono);font-size:15px;line-height:1.6;
   background-image:radial-gradient(var(--line) 1px,transparent 1px);background-size:16px 16px}
 a{color:var(--g);text-decoration:none}
 a:hover{color:var(--gl)}
 img{max-width:100%;height:auto;display:block}
-.wrap{max-width:1040px;margin:0 auto;padding:0 16px}
+button{font:inherit;color:inherit}
 h1,h2,h3,.px{font-family:var(--pixel);font-weight:400;line-height:1.5;letter-spacing:0}
-h2{font-size:clamp(15px,2.6vw,22px);margin:0 0 10px;text-wrap:balance}
-h3{font-size:12px;margin:0 0 10px;color:var(--txt)}
+h2{font-size:clamp(14px,2.2vw,20px);margin:0 0 10px;text-wrap:balance}
+h3{font-size:11px;margin:0 0 10px;color:var(--txt)}
 p{margin:0 0 14px;color:var(--mut);max-width:68ch}
-.kicker{font-family:var(--pixel);font-size:10px;color:var(--g);margin:0 0 14px;display:flex;align-items:center;gap:10px}
-.kicker::before{content:"";width:8px;height:8px;background:var(--g);box-shadow:12px 0 0 var(--gd),24px 0 0 var(--gdd);margin-right:24px}
+code{color:var(--gl)}
+.kicker{font-family:var(--pixel);font-size:9px;color:var(--g);margin:0 0 14px;display:flex;align-items:center;gap:10px;line-height:1.8}
+.kicker::before{content:"";width:8px;height:8px;background:var(--g);box-shadow:12px 0 0 var(--gd),24px 0 0 var(--gdd);margin-right:24px;flex:none}
+:focus-visible{outline:4px solid var(--amb);outline-offset:2px}
 
 /* the pixel box: stepped corners from four offset shadows, plus a hard drop shadow */
 .box{background:var(--panel);position:relative;margin:var(--px);
   box-shadow:0 calc(-1*var(--px)) 0 0 var(--c,var(--line2)),0 var(--px) 0 0 var(--c,var(--line2)),calc(-1*var(--px)) 0 0 0 var(--c,var(--line2)),var(--px) 0 0 0 var(--c,var(--line2)),
              calc(2*var(--px)) calc(2*var(--px)) 0 0 var(--shadow),var(--px) calc(3*var(--px)) 0 0 var(--shadow),calc(3*var(--px)) var(--px) 0 0 var(--shadow)}
-.btn{font-family:var(--pixel);font-size:11px;padding:14px 18px;border:0;cursor:pointer;display:inline-block;color:var(--bg);background:var(--g);margin:var(--px);
+.btn{font-family:var(--pixel);font-size:10px;padding:13px 16px;border:0;cursor:pointer;display:inline-block;color:var(--bg);background:var(--g);margin:var(--px);
   box-shadow:0 calc(-1*var(--px)) 0 0 var(--gl),0 var(--px) 0 0 var(--gdd),calc(-1*var(--px)) 0 0 0 var(--gl),var(--px) 0 0 0 var(--gdd),calc(2*var(--px)) calc(2*var(--px)) 0 0 var(--shadow)}
 .btn:hover{color:var(--bg);background:var(--gl)}
-.btn:active{transform:translate(var(--px),var(--px));box-shadow:0 calc(-1*var(--px)) 0 0 var(--gl),0 var(--px) 0 0 var(--gdd),calc(-1*var(--px)) 0 0 0 var(--gl),var(--px) 0 0 0 var(--gdd)}
+.btn:active{transform:translate(var(--px),var(--px))}
 .btn.ghost{background:var(--panel);color:var(--txt);box-shadow:0 calc(-1*var(--px)) 0 0 var(--line2),0 var(--px) 0 0 var(--line2),calc(-1*var(--px)) 0 0 0 var(--line2),var(--px) 0 0 0 var(--line2),calc(2*var(--px)) calc(2*var(--px)) 0 0 var(--shadow)}
 .btn.ghost:hover{background:var(--bg2);color:var(--g)}
-:focus-visible{outline:4px solid var(--amb);outline-offset:4px}
+kbd{font-family:var(--pixel);font-size:8px;color:var(--mut);background:var(--bg);padding:5px 6px;box-shadow:0 0 0 2px var(--line2)}
 
-nav{position:sticky;top:0;z-index:5;background:var(--bg);border-bottom:4px solid var(--line)}
-nav .wrap{display:flex;align-items:center;gap:20px;height:60px}
-.brand{display:flex;align-items:center;gap:10px;font-family:var(--pixel);font-size:13px;color:var(--txt)}
-.brand img{width:28px;height:28px;image-rendering:pixelated}
+/* ---------- shell: sidebar + main ---------- */
+.side{position:fixed;inset:0 auto 0 0;width:var(--side);background:var(--bg);border-right:4px solid var(--line);display:flex;flex-direction:column;z-index:6}
+.side .brand{display:flex;align-items:center;gap:10px;font-family:var(--pixel);font-size:13px;color:var(--txt);padding:18px 18px 14px}
+.brand img{width:32px;height:32px}
 .brand b{color:var(--g);font-weight:400}
-nav .links{margin-left:auto;display:flex;gap:20px;font-family:var(--pixel);font-size:9px}
-nav .links a{color:var(--mut)} nav .links a:hover{color:var(--g)}
+.search{margin:4px 18px 14px;display:flex;align-items:center;gap:8px;padding:0 10px;background:var(--panel);box-shadow:0 0 0 4px var(--line2)}
+.search:focus-within{box-shadow:0 0 0 4px var(--g)}
+.search input{flex:1;min-width:0;background:none;border:0;outline:0;color:var(--txt);font:inherit;font-size:13px;padding:10px 0}
+.search input::placeholder{color:var(--dim)}
+.side nav{overflow-y:auto;padding:4px 10px 12px;flex:1}
+.side .label{font-family:var(--pixel);font-size:8px;color:var(--dim);padding:16px 8px 8px}
+.side nav a{display:flex;align-items:center;gap:10px;padding:7px 8px;color:var(--mut);font-size:14px}
+.side nav a:hover{color:var(--txt);background:var(--panel)}
+.side nav a.on{color:var(--bg);background:var(--g)}
+.side nav a.on .n{color:var(--gdd)}
+.side nav a i{width:8px;height:8px;background:var(--c,var(--line2));flex:none}
+.side nav a .n{margin-left:auto;font-size:12px;color:var(--dim);font-variant-numeric:tabular-nums}
+.side .foot{padding:12px 14px 16px;border-top:4px solid var(--line)}
+.side .foot .btn{display:block;text-align:center}
 
-header.hero{padding:64px 0 40px}
-.hero .wrap{display:grid;grid-template-columns:1fr auto;gap:40px;align-items:center}
-.hero h1{font-size:clamp(34px,8vw,76px);margin:0 0 20px;line-height:1.1}
+main{margin-left:var(--side);min-width:0}
+.top{position:sticky;top:0;z-index:5;background:var(--bg);border-bottom:4px solid var(--line);height:56px;display:flex;align-items:center;gap:14px;padding:0 24px;font-family:var(--pixel);font-size:9px;color:var(--mut)}
+.top .keys{display:flex;gap:14px;align-items:center}
+.top .keys span{display:flex;gap:6px;align-items:center}
+.top .r{margin-left:auto;display:flex;gap:12px;align-items:center}
+.pill{font-family:var(--pixel);font-size:8px;padding:7px 9px;color:var(--g);box-shadow:0 0 0 2px var(--gd);display:inline-flex;align-items:center;gap:7px;white-space:nowrap}
+.pill::before{content:"";width:6px;height:6px;background:var(--g)}
+.pill.amb{color:var(--amb);box-shadow:0 0 0 2px #a67c0f}.pill.amb::before{background:var(--amb)}
+.pill.dim{color:var(--mut);box-shadow:0 0 0 2px var(--line2)}.pill.dim::before{background:var(--mut)}
+.wrap{max-width:1120px;margin:0 auto;padding:0 24px}
+section{padding:44px 0}
+
+/* ---------- hero ---------- */
+.hero{padding:36px 0 8px}
+.hero .wrap{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:28px;align-items:start}
+.hero .wrap.banner{display:block;margin-bottom:24px}
+.hero .banner img{width:100%}
+.hero h1{font-size:clamp(26px,4.6vw,52px);margin:14px 0 18px;line-height:1.2}
 .hero h1 b{color:var(--g);font-weight:400}
-.hero .tag{font-family:var(--pixel);font-size:clamp(9px,1.5vw,12px);color:var(--mut);line-height:2;margin-bottom:28px;max-width:none}
-.hero .logo{width:min(260px,40vw);image-rendering:pixelated;animation:bob 1.6s steps(2) infinite}
-@keyframes bob{50%{transform:translateY(-8px)}}
-.install{display:flex;align-items:center;gap:12px;padding:12px 12px 12px 16px;max-width:520px;margin-bottom:24px}
-.install code{flex:1;min-width:0;overflow-x:auto;white-space:nowrap;font-size:14px;color:var(--txt)}
+.hero h1 mark{background:var(--g);color:var(--bg);padding:0 .15em}
+.hero .tag{font-size:16px;color:var(--mut);margin-bottom:22px}
+.hero .tag b{color:var(--txt)}
+.install{display:flex;align-items:center;gap:12px;padding:10px 10px 10px 14px;margin-bottom:18px}
+.install code{flex:1;min-width:0;overflow-x:auto;white-space:nowrap;font-size:13px;color:var(--txt)}
 .install code::before{content:"$ ";color:var(--g);font-weight:700}
-.install button{font-family:var(--pixel);font-size:9px;background:var(--bg);color:var(--g);border:0;padding:10px 12px;cursor:pointer;box-shadow:0 0 0 4px var(--line2)}
-.install button:hover{background:var(--g);color:var(--bg)}
-.cta{display:flex;flex-wrap:wrap;gap:14px}
+.copy{font-family:var(--pixel);font-size:8px;background:var(--bg);color:var(--g);border:0;padding:9px 10px;cursor:pointer;box-shadow:0 0 0 4px var(--line2);flex:none}
+.copy:hover{background:var(--g);color:var(--bg)}
+.cta{display:flex;flex-wrap:wrap;gap:12px}
+.stats{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-top:22px}
+.stat{padding:14px 12px}
+.stat b{font-family:var(--pixel);font-size:clamp(16px,2.4vw,24px);color:var(--txt);display:block;font-weight:400;font-variant-numeric:tabular-nums}
+.stat span{font-family:var(--pixel);font-size:7px;color:var(--mut)}
 
-.stats{display:grid;grid-template-columns:repeat(4,1fr);gap:16px;margin:24px 0 8px}
-.stat{padding:18px 16px}
-.stat b{font-family:var(--pixel);font-size:clamp(20px,4vw,30px);color:var(--txt);display:block;font-weight:400;font-variant-numeric:tabular-nums}
-.stat span{font-family:var(--pixel);font-size:8px;color:var(--mut)}
+/* protocol updates column */
+.updates{padding:16px 16px 6px}
+.updates .head{display:flex;align-items:center;gap:10px;margin-bottom:12px}
+.updates .head h3{margin:0}
+.updates .head .pill{margin-left:auto}
+.up{display:block;padding:12px 0;border-top:2px dashed var(--line2);color:inherit}
+.up:hover{color:inherit}.up:hover b{color:var(--g)}
+.up .d{font-family:var(--pixel);font-size:8px;color:var(--amb);display:flex;gap:8px;align-items:center;margin-bottom:6px}
+.up .d em{font-style:normal;color:var(--g);margin-left:auto}
+.up b{display:block;color:var(--txt);font-size:14px;margin-bottom:2px}
+.up span{color:var(--mut);font-size:13px;display:block}
 
-section{padding:56px 0}
-.grid{display:grid;grid-template-columns:repeat(2,1fr);gap:20px;margin-top:24px}
-.card{padding:22px 22px 12px}
+/* ---------- quick actions / most used ---------- */
+.chips{display:flex;flex-wrap:wrap;gap:10px 8px}
+.chip{background:var(--panel);border:0;cursor:pointer;padding:9px 12px;font-size:13px;color:var(--txt);box-shadow:0 0 0 2px var(--line2)}
+.chip:hover{box-shadow:0 0 0 2px var(--g);color:var(--g)}
+.most{display:grid;grid-template-columns:repeat(4,1fr);gap:14px;margin-top:8px}
+.most button{all:unset;cursor:pointer;display:block;padding:12px 14px}
+.most button:hover b{color:var(--g)}
+.most .i{font-family:var(--pixel);font-size:8px;color:var(--amb)}
+.most b{display:block;font-size:14px;color:var(--txt);overflow:hidden;text-overflow:ellipsis}
+.most span{font-size:12px;color:var(--dim)}
+
+/* ---------- browse tiles ---------- */
+.tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:14px;margin-top:8px}
+.tile{display:block;padding:14px;color:var(--txt)}
+.tile:hover{color:var(--txt);background:var(--bg2)}
+.tile b{font-family:var(--pixel);font-size:20px;font-weight:400;display:block;color:var(--c,var(--g));font-variant-numeric:tabular-nums}
+.tile span{font-family:var(--pixel);font-size:8px;color:var(--mut);line-height:1.8}
+
+/* ---------- category sections ---------- */
+.cat{padding:36px 0;border-top:4px solid var(--line)}
+.cat .hd{display:flex;gap:16px;align-items:flex-start;margin-bottom:18px}
+.cat .num{font-family:var(--pixel);font-size:10px;color:var(--bg);background:var(--c,var(--g));padding:8px 9px;flex:none}
+.cat .hd h2{margin:0 0 6px}
+.cat .hd p{margin:0;font-size:14px}
+.cat .cnt{margin-left:auto;text-align:right;font-family:var(--pixel);flex:none}
+.cat .cnt b{font-size:20px;font-weight:400;display:block;color:var(--c,var(--g))}
+.cat .cnt span{font-size:7px;color:var(--mut)}
+.feat{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:16px;margin-bottom:16px}
+.fcard{all:unset;cursor:pointer;display:flex;flex-direction:column;padding:14px 14px 12px;box-sizing:border-box}
+.fcard:hover{background:var(--bg2)}
+.fcard .tagrow{display:flex;gap:8px;align-items:center;font-family:var(--pixel);font-size:7px;color:var(--dim);margin-bottom:10px}
+.fcard .tagrow span{font-size:7px;color:var(--dim)}
+.fcard .tagrow em{font-style:normal;color:var(--bg);background:var(--c,var(--g));padding:4px 5px}
+.fcard pre{background:var(--bg);padding:10px;font-size:11.5px;white-space:pre-wrap;word-break:break-word;margin-bottom:12px;min-height:74px;box-shadow:0 0 0 2px var(--line)}
+.fcard b{font-family:var(--pixel);font-size:10px;font-weight:400;color:var(--txt);margin-bottom:6px;word-break:break-all}
+.fcard span{font-size:13px;color:var(--mut)}
+.fcard .open{margin-top:auto;padding-top:10px;font-family:var(--pixel);font-size:8px;color:var(--c,var(--g))}
+.list{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:2px 20px}
+.tool{all:unset;cursor:pointer;display:block;padding:9px 8px;border-top:2px solid var(--line);box-sizing:border-box;min-width:0}
+.tool:hover{background:var(--panel)}
+.tool:hover b{color:var(--g)}
+.tool b{display:flex;gap:8px;align-items:baseline;font-size:14px;color:var(--txt);font-weight:700}
+.tool b i{font-style:normal;font-weight:400;font-size:10px;color:var(--dim);margin-left:auto;white-space:nowrap}
+.tool span{display:block;font-size:12.5px;color:var(--mut);line-height:1.45}
+.empty{display:none;padding:40px 0;text-align:center;font-family:var(--pixel);font-size:10px;color:var(--mut)}
+.c-trade{--c:#4ade80}.c-launch{--c:#fbbf24}.c-fees{--c:#7dd3fc}.c-holders{--c:#c4b5fd}.c-tokens{--c:#f87171}.c-market{--c:#5eead4}
+.c-protocol{--c:#fb923c}.c-engine{--c:#a3e635}.c-tx{--c:#93c5fd}.c-wallets{--c:#f9a8d4}.c-core{--c:#8fa898}
+
+/* ---------- recipes, gotchas, cli ---------- */
+.grid{display:grid;grid-template-columns:repeat(2,1fr);gap:18px;margin-top:20px}
+.card{padding:18px 18px 8px}
 .card p{font-size:14px}
-.card.g{--c:var(--gd)} .card.b{--c:#3b82a6} .card.a{--c:#a67c0f} .card.r{--c:#a34848} .card.v{--c:#7c6cc4}
-
-.recipe{margin-top:36px}
+.card.a{--c:#a67c0f}.card.o{--c:#b45309}
+.recipe{margin-top:32px}
 .recipe .head{display:flex;flex-wrap:wrap;align-items:baseline;gap:6px 16px;margin-bottom:6px}
 .recipe .head span{font-size:13px;color:var(--dim)}
 .recipe img{margin:14px 0}
-pre{margin:0;padding:18px;overflow-x:auto;font-family:var(--mono);font-size:13px;line-height:1.6;color:var(--txt);tab-size:2}
+pre{margin:0;padding:16px;overflow-x:auto;font-family:var(--mono);font-size:13px;line-height:1.6;color:var(--txt);tab-size:2}
 pre .c{color:var(--dim)} pre .k{color:var(--vio)} pre .f{color:var(--g)} pre .s{color:var(--amb)}
-details{margin:0 var(--px)}
-summary{font-family:var(--pixel);font-size:9px;color:var(--g);cursor:pointer;padding:10px 0;list-style:none}
-summary::before{content:"+ "} details[open] summary::before{content:"- "}
-summary::-webkit-details-marker{display:none}
-
 .gotchas{counter-reset:g}
 .gotchas .card{counter-increment:g}
-.gotchas h3::before{content:counter(g,decimal-leading-zero) " ";color:var(--amb)}
 .gotchas h3{line-height:1.8}
+.gotchas h3::before{content:counter(g,decimal-leading-zero) " ";color:var(--amb)}
+.steps{display:grid;grid-template-columns:repeat(3,1fr);gap:18px;margin-top:20px}
+.steps .card h3{color:var(--g)}
 
-footer{border-top:4px solid var(--line);padding:32px 0 48px;color:var(--dim);font-size:13px}
+footer{border-top:4px solid var(--line);padding:28px 0 44px;color:var(--dim);font-size:13px}
 footer .wrap{display:flex;flex-wrap:wrap;gap:16px;align-items:center}
-footer img{width:32px;image-rendering:pixelated}
+footer img{width:36px}
 footer .r{margin-left:auto;display:flex;gap:20px}
 
-@media (max-width:760px){
-  .hero .wrap{grid-template-columns:1fr}.hero .logo{order:-1;width:120px}
+/* ---------- tool detail dialog ---------- */
+dialog{border:0;padding:0;background:var(--panel);color:var(--txt);width:min(640px,calc(100vw - 32px));max-height:calc(100vh - 48px);
+  box-shadow:0 -4px 0 0 var(--g),0 4px 0 0 var(--g),-4px 0 0 0 var(--g),4px 0 0 0 var(--g),12px 12px 0 0 var(--shadow)}
+dialog::backdrop{background:rgba(5,8,6,.8)}
+dialog .in{padding:20px}
+dialog .tagrow{display:flex;gap:10px;align-items:center;margin-bottom:14px}
+dialog .x{margin-left:auto;background:none;border:0;cursor:pointer;font-family:var(--pixel);font-size:10px;color:var(--mut);padding:8px}
+dialog .x:hover{color:var(--g)}
+dialog h3{font-size:14px;word-break:break-all;margin-bottom:10px}
+dialog p{font-size:14px}
+dialog .lbl{font-family:var(--pixel);font-size:8px;color:var(--dim);margin:16px 0 8px}
+dialog .code{display:flex;gap:10px;align-items:flex-start;background:var(--bg);box-shadow:0 0 0 2px var(--line2);padding:10px}
+dialog .code pre{flex:1;padding:0;white-space:pre-wrap;word-break:break-word;font-size:12.5px}
+dialog .links{display:flex;flex-wrap:wrap;gap:12px;margin-top:18px}
+
+@media (max-width:1080px){.hero .wrap{grid-template-columns:minmax(0,1fr)}.most{grid-template-columns:repeat(2,1fr)}.steps{grid-template-columns:1fr}}
+@media (max-width:860px){
+  .side{position:sticky;top:0;inset:auto;width:auto;border-right:0;border-bottom:4px solid var(--line);flex-direction:row;flex-wrap:wrap;align-items:center}
+  .side .brand{padding:12px 14px}.search{flex:1;margin:8px 14px 8px 0;min-width:140px}
+  .side nav{flex:0 0 100%;display:flex;overflow-x:auto;padding:0 8px 8px;gap:4px}
+  .side nav a{white-space:nowrap;padding:6px 8px}.side nav a .n{margin-left:4px}
+  #sidecats{display:contents}
+  .side .label,.side .foot{display:none}
+  main{margin-left:0}.top{display:none}
+  html{scroll-padding-top:120px}
   .grid{grid-template-columns:1fr}.stats{grid-template-columns:repeat(2,1fr)}
-  nav .links a:not(.keep){display:none}
-  section{padding:40px 0}
+  .wrap{padding:0 14px}
+  .cat .cnt{display:none}
 }
-@media (prefers-reduced-motion:reduce){.hero .logo{animation:none}html{scroll-behavior:auto}}
+@media (prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
 </style>
 </head>
 <body>
 
-<nav>
-  <div class="wrap">
-    <a class="brand" href="#top"><img src="assets/logo.svg" alt="" width="28" height="28"><span>pump<b>kit</b></span></a>
-    <div class="links">
-      <a href="#why">Why</a><a href="#recipes">Recipes</a><a href="#modules">Modules</a><a href="#gotchas">Gotchas</a><a href="#cli">CLI</a>
-      <a class="keep" href="https://github.com/openpumptrade/pumpkit">GitHub</a>
-    </div>
-  </div>
-</nav>
+<aside class="side">
+  <a class="brand" href="#top"><img src="assets/logo.png" alt="" width="28" height="28"><span>pump<b>kit</b></span></a>
+  <label class="search"><span aria-hidden="true" style="color:var(--g)">&gt;</span><input id="q" type="search" placeholder="Search every tool" autocomplete="off" aria-label="Search tools"><kbd>/</kbd></label>
+  <nav aria-label="Sections">
+    <a href="#top"><i style="--c:var(--g)"></i>Home</a>
+    <a href="#updates"><i style="--c:var(--amb)"></i>Protocol updates</a>
+    <a href="#start"><i></i>Quick start</a>
+    <a href="#recipes"><i></i>Recipes</a>
+    <a href="#gotchas"><i></i>Gotchas</a>
+    <a href="#cli"><i></i>CLI</a>
+    <div class="label">TOOLS</div>
+    <div id="sidecats"></div>
+  </nav>
+  <div class="foot"><a class="btn" href="https://github.com/openpumptrade/pumpkit">View on GitHub</a></div>
+</aside>
 
-<header class="hero" id="top">
-  <div class="wrap">
-    <div>
-      <h1>pump<b>kit</b></h1>
-      <p class="tag">Solana / pump.fun building blocks,<br>pulled out of engines running in production.</p>
-      <div class="box install">
-        <code id="cmd">npm i github:openpumptrade/pumpkit</code>
-        <button type="button" id="copy" aria-label="Copy install command">COPY</button>
+<main id="top">
+  <div class="top">
+    <span>DASHBOARD</span>
+    <div class="keys"><span><kbd>/</kbd> search</span><span><kbd>ESC</kbd> clear</span></div>
+    <div class="r"><span class="pill">MAINNET</span><span class="pill dim" id="ver">v0</span></div>
+  </div>
+
+  <header class="hero">
+    <div class="wrap banner"><div class="box"><img src="assets/banner.png" alt="pumpkit: a pixel toolbox with a pill and a rising chart" width="1600" height="533"></div></div>
+    <div class="wrap">
+      <div>
+        <div class="kicker">PUMPKIT · PLAIN JAVASCRIPT · NO BUILD</div>
+        <h1>Every pump.fun tool you need. <mark>In one kit.</mark></h1>
+        <p class="tag">Trade. Launch. Claim fees. Snapshot holders. Airdrop. Burn. <b>Each one a plain function, pulled out of engines running in production</b> and kept current with every pump.fun program update.</p>
+        <div class="box install">
+          <code id="cmd">npm i github:openpumptrade/pumpkit</code>
+          <button type="button" class="copy" data-copy="#cmd" aria-label="Copy install command">COPY</button>
+        </div>
+        <div class="cta">
+          <a class="btn" href="#browse">Browse the tools</a>
+          <a class="btn ghost" href="#recipes">See the recipes</a>
+        </div>
+        <div class="stats">
+          <div class="box stat"><b id="s-tools">0</b><span>TOOLS</span></div>
+          <div class="box stat"><b id="s-cats">0</b><span>CATEGORIES</span></div>
+          <div class="box stat"><b id="s-gotchas">0</b><span>GOTCHAS BAKED IN</span></div>
+          <div class="box stat"><b>0</b><span>BUILD STEPS</span></div>
+        </div>
       </div>
-      <div class="cta">
-        <a class="btn" href="https://github.com/openpumptrade/pumpkit">View on GitHub</a>
-        <a class="btn ghost" href="#recipes">See the recipes</a>
+
+      <div class="box updates" id="updates" style="--c:#a67c0f">
+        <div class="head"><h3>PROTOCOL UPDATES</h3><span class="pill amb">TRACKED</span></div>
+        <a class="up" href="#cat-protocol"><div class="d">NOV 27 2026 <em>HANDLED</em></div><b>Block 0 tax</b><span>Extra protocol fee on trades in a coin's creation slot, creator exempt. Rate is 0 for now; <code>block0Tax()</code> reads it live.</span></a>
+        <a class="up" href="#cat-protocol"><div class="d">NOV 25 2026 <em>HANDLED</em></div><b>Fee recipient rotation</b><span>8 new protocol fee recipients for pump and PumpSwap, the old ones stopped working. Builders read them from chain and refuse a retired one.</span></a>
+        <a class="up" href="#cat-launch"><div class="d">OCT 13 2026 <em>HANDLED</em></div><b>Pump coins as quote mints</b><span>Pair a new coin with another pump coin, two levels deep. <code>buildCreate()</code> appends the accounts.</span></a>
+        <a class="up" href="#cat-fees"><div class="d">OCT 08 2026 <em>HANDLED</em></div><b>Fees parked on the curve and pool</b><span>Creator fees wait for a sweep. <code>claimCreatorFees()</code> sweeps first.</span></a>
+        <a class="up" href="#cat-launch"><div class="d">SEP 12 2026 <em>HANDLED</em></div><b>Holder rewards coins</b><span>Creator fee paid to holders by pump.fun. One flag: <code>holderReward: true</code>.</span></a>
       </div>
     </div>
-    <img class="logo" src="assets/logo.svg" alt="pumpkit logo: a pixel toolbox with a rising chart on its front" width="260" height="260">
-  </div>
-  <div class="wrap">
-    <div class="stats">
-      <div class="box stat"><b>17</b><span>MODULES</span></div>
-      <div class="box stat"><b>126</b><span>EXPORTS</span></div>
-      <div class="box stat"><b>14</b><span>GOTCHAS BAKED IN</span></div>
-      <div class="box stat"><b>0</b><span>BUILD STEPS</span></div>
-    </div>
-  </div>
-</header>
+  </header>
 
-<section id="why">
-  <div class="wrap">
-    <div class="kicker">WHY</div>
-    <h2>The same dozen operations, written once</h2>
-    <p>Every launch needs to claim fees, buy, burn, snapshot holders and airdrop. When each project carries its own copy, a bug fixed in one stays broken in the rest. pumpkit is those operations as plain functions, with every production incident already handled.</p>
-    <div class="grid">
-      <div class="box card g"><h3>Plain JavaScript</h3><p>ESM, no build step, no TypeScript toolchain. Install it, or copy <code>src/</code> into your project and read every line.</p></div>
-      <div class="box card b"><h3>ctx first</h3><p>Every function takes a context, then plain values. Nothing reads <code>process.env</code> behind your back.</p></div>
-      <div class="box card a"><h3>bigint at the edge</h3><p>Amounts are raw units as <code>bigint</code>. Floats appear in logs only, so nothing is lost to rounding.</p></div>
-      <div class="box card r"><h3>No "burn everything"</h3><p>You burn, sell and send what you measured, never the wallet balance. The dev bag stays where it is.</p></div>
+  <section style="padding-bottom:8px">
+    <div class="wrap">
+      <div class="kicker">QUICK ACTIONS</div>
+      <div class="chips" id="chips"></div>
     </div>
-  </div>
-</section>
+  </section>
 
-<section id="recipes">
+  <section style="padding-bottom:8px">
+    <div class="wrap">
+      <div class="kicker">MOST USED</div>
+      <p>The tools every engine reaches for. Click any tool for its signature, import line and source.</p>
+      <div class="most" id="most"></div>
+    </div>
+  </section>
+
+  <section id="browse">
+    <div class="wrap">
+      <div class="kicker" id="browse-k">BROWSE THE TOOLS</div>
+      <div class="tiles" id="tiles"></div>
+    </div>
+  </section>
+
+  <div id="cats"></div>
+  <div class="wrap"><div class="empty" id="empty">NO TOOL MATCHES THAT SEARCH</div></div>
+
+  <section id="start" class="cat" style="--c:var(--g)">
+    <div class="wrap">
+      <div class="kicker">QUICK START</div>
+      <h2>Three steps to your first call</h2>
+      <div class="steps">
+        <div class="box card"><h3>1 · Install</h3><p>Install from GitHub, or copy <code>src/</code> into your project and read every line. Node 20+, no build.</p></div>
+        <div class="box card"><h3>2 · Make a context</h3><p><code>createContext({ rpcUrl })</code> once. Every tool takes it first, then plain values. Nothing reads <code>process.env</code> behind your back.</p></div>
+        <div class="box card"><h3>3 · Call a tool</h3><p>Amounts are raw units as <code>bigint</code>. Everything that signs takes a <code>wallet</code>; everything else works without keys.</p></div>
+      </div>
+      <div class="box" style="margin-top:20px"><pre><span class="k">import</span> { createContext, keypairFromSecret, buyMeasured, burnDelta } <span class="k">from</span> <span class="s">"pumpkit"</span>;
+
+<span class="k">const</span> ctx = <span class="f">createContext</span>({ rpcUrl: process.env.RPC_URL });
+<span class="k">const</span> wallet = <span class="f">keypairFromSecret</span>(process.env.PRIVATE_KEY);
+
+<span class="k">const</span> buy = <span class="k">await</span> <span class="f">buyMeasured</span>(ctx, { wallet, mint, lamports: <span class="s">100_000_000n</span> });   <span class="c">// curve, PumpSwap or Jupiter</span>
+<span class="k">await</span> <span class="f">burnDelta</span>(ctx, { wallet, mint, balanceBeforeRaw: buy.balanceBeforeRaw });  <span class="c">// burn only what the buy brought in</span></pre></div>
+    </div>
+  </section>
+
+<section id="recipes" class="cat">
   <div class="wrap">
     <div class="kicker">RECIPES</div>
     <h2>Five things you can ship today</h2>
@@ -220,59 +380,155 @@ console.<span class="f">log</span>(r.note, r.txs);</pre></div>
   </div>
 </section>
 
-<section id="modules">
-  <div class="wrap">
-    <div class="kicker">MODULES</div>
-    <h2>One concern per file</h2>
-    <p>Import the whole kit, or one module at a time: <code>pumpkit/tx</code>, <code>pumpkit/holders</code>, <code>pumpkit/pumpfun/fees</code>.</p>
-    <img src="assets/modules.svg" alt="Module map with the number of exports per module" width="920" height="446" loading="lazy" style="margin-top:20px">
-  </div>
-</section>
 
-<section id="gotchas">
-  <div class="wrap">
-    <div class="kicker">GOTCHAS</div>
-    <h2>Mistakes you do not have to make</h2>
-    <p>Each of these cost real money or a production incident. The fix is already in the code. The README lists all fourteen.</p>
-    <div class="grid gotchas">
-      <div class="box card a"><h3>Token-2022, not classic SPL</h3><p>pump.fun mints use Token-2022. Assume the classic program and you compute the wrong token account: the buy confirms, no tokens arrive. Always <code>mintProgramId()</code>.</p></div>
-      <div class="box card a"><h3>Never act on the whole balance</h3><p>The engine wallet often holds the dev bag. Burning "everything" burns that too. Measure before and after, then act on the difference.</p></div>
-      <div class="box card a"><h3>v2 pools hold your fees</h3><p>PumpSwap v2 pools park creator fees inside the pool until someone sweeps them. <code>claimCreatorFees({ mint })</code> sweeps first.</p></div>
-      <div class="box card a"><h3>"Expired" does not mean failed</h3><p>A slow RPC reports block height exceeded for a transaction that landed. pumpkit checks the signature before throwing, so a retry never buys twice.</p></div>
-      <div class="box card a"><h3>Redeploys overlap</h3><p>Two containers run together for a few seconds. An advisory lock on a reserved connection and a crash-safe ledger keep a round from running twice.</p></div>
-      <div class="box card a"><h3>Airdrop rent adds up</h3><p>Opening a token account costs about 0.002 SOL per holder. pumpkit pays it once per wallet, and only when the drop is worth it.</p></div>
+  <section id="gotchas" class="cat">
+    <div class="wrap">
+      <div class="kicker">GOTCHAS</div>
+      <h2>Mistakes you do not have to make</h2>
+      <p>Each of these cost real money or a production incident. The fix is already in the code. The README lists all <span id="g-count">of them</span>.</p>
+      <div class="grid gotchas">
+        <div class="box card o"><h3>The fee recipients rotated</h3><p>Since Nov 25 2026 the old protocol fee recipients fail, and the official SDK still defaults some helpers to them. pumpkit reads the live ones from chain and throws before sending a stale one.</p></div>
+        <div class="box card o"><h3>Block 0 tax is wired, at rate 0</h3><p>When pump.fun turns it on, a same-slot snipe pays extra unless the wallet is the coin's <code>creator</code>. Read the rate live with <code>block0Tax()</code> instead of hardcoding it.</p></div>
+        <div class="box card a"><h3>Token-2022, not classic SPL</h3><p>pump.fun mints use Token-2022. Assume the classic program and you compute the wrong token account: the buy confirms, no tokens arrive. Always <code>mintProgramId()</code>.</p></div>
+        <div class="box card a"><h3>Never act on the whole balance</h3><p>The engine wallet often holds the dev bag. Burning "everything" burns that too. Measure before and after, then act on the difference.</p></div>
+        <div class="box card a"><h3>Pools and curves hold your fees</h3><p>Creator fees are parked until someone sweeps them. <code>claimCreatorFees({ mint })</code> sweeps first.</p></div>
+        <div class="box card a"><h3>"Expired" does not mean failed</h3><p>A slow RPC reports block height exceeded for a transaction that landed. pumpkit checks the signature before throwing, so a retry never buys twice.</p></div>
+        <div class="box card a"><h3>Redeploys overlap</h3><p>Two containers run together for a few seconds. An advisory lock on a reserved connection and a crash-safe ledger keep a round from running twice.</p></div>
+        <div class="box card a"><h3>Airdrop rent adds up</h3><p>Opening a token account costs about 0.002 SOL per holder. pumpkit pays it once per wallet, and only when the drop is worth it.</p></div>
+      </div>
     </div>
-  </div>
-</section>
+  </section>
 
-<section id="cli">
-  <div class="wrap">
-    <div class="kicker">CLI</div>
-    <h2>The tools from a terminal</h2>
-    <p>For operations and for testing a wallet or coin by hand. Everything that moves funds needs <code>--yes</code>.</p>
-    <img src="assets/demo-cli.svg" alt="pumpkit CLI: fees, claim, buy, burn" width="920" height="384" loading="lazy" style="margin-top:20px">
-    <div class="cta" style="margin-top:28px">
-      <a class="btn" href="https://github.com/openpumptrade/pumpkit#quick-start">Quick start</a>
-      <a class="btn ghost" href="https://github.com/openpumptrade/pumpkit/tree/main/examples">Browse the examples</a>
+  <section id="cli" class="cat">
+    <div class="wrap">
+      <div class="kicker">CLI</div>
+      <h2>The tools from a terminal</h2>
+      <p>For operations and for testing a wallet or coin by hand. Everything that moves funds needs <code>--yes</code>.</p>
+      <div class="box" style="margin-top:16px"><pre><span class="c"># read-only, no wallet</span>
+pumpkit <span class="f">protocol</span> [mint]          <span class="c"># live fee recipients, rotation status, block 0 tax</span>
+pumpkit <span class="f">info</span> &lt;mint&gt;              <span class="c"># program, creator, tax, market, sharing config</span>
+pumpkit <span class="f">holders</span> &lt;mint&gt;           <span class="c"># snapshot, largest first</span>
+pumpkit <span class="f">simulate-create</span> <span class="s">"name" "TICKER"</span>
+
+<span class="c"># signs with PRIVATE_KEY</span>
+pumpkit <span class="f">claim</span> --yes              <span class="c"># claim creator fees</span>
+pumpkit <span class="f">buy</span> &lt;mint&gt; <span class="s">0.1</span> --yes     <span class="c"># measured buy, any venue</span>
+pumpkit <span class="f">airdrop</span> &lt;mint&gt; --sol <span class="s">1</span> --yes</pre></div>
+      <img src="assets/demo-cli.svg" alt="pumpkit CLI: fees, claim, buy, burn" width="920" height="384" loading="lazy" style="margin-top:20px">
+      <div class="cta" style="margin-top:24px">
+        <a class="btn" href="https://github.com/openpumptrade/pumpkit#quick-start">Quick start</a>
+        <a class="btn ghost" href="https://github.com/openpumptrade/pumpkit/tree/main/examples">Browse the examples</a>
+      </div>
     </div>
-  </div>
-</section>
+  </section>
 
-<footer>
-  <div class="wrap">
-    <img src="assets/logo.svg" alt="" width="32" height="32">
-    <span>pumpkit · MIT · Node 20+</span>
-    <div class="r"><a href="https://github.com/openpumptrade/pumpkit">GitHub</a><a href="#top">Back to top</a></div>
-  </div>
-</footer>
+  <footer>
+    <div class="wrap">
+      <img src="assets/logo.png" alt="" width="32" height="32">
+      <span>pumpkit · MIT · Node 20+ · <span id="sdkv"></span></span>
+      <div class="r"><a href="https://github.com/openpumptrade/pumpkit">GitHub</a><a href="https://github.com/pump-fun/pump-public-docs">pump.fun docs</a><a href="#top">Back to top</a></div>
+    </div>
+  </footer>
+</main>
 
+<dialog id="dlg" aria-labelledby="d-name">
+  <div class="in">
+    <div class="tagrow"><span class="pill" id="d-cat"></span><span class="pill dim" id="d-mod"></span><button class="x" type="button" id="d-x" aria-label="Close">CLOSE X</button></div>
+    <h3 id="d-name"></h3>
+    <p id="d-desc"></p>
+    <div class="lbl">SIGNATURE</div>
+    <div class="code"><pre id="d-sig"></pre></div>
+    <div class="lbl">IMPORT</div>
+    <div class="code"><pre id="d-imp"></pre><button type="button" class="copy" data-copy="#d-imp">COPY</button></div>
+    <div class="links"><a class="btn" id="d-src" target="_blank" rel="noopener">Read the source</a><a class="btn ghost" id="d-jump">More in this category</a></div>
+  </div>
+</dialog>
+
+<script src="tools.js"></script>
 <script>
-const btn = document.getElementById("copy");
-btn.addEventListener("click", async () => {
-  try { await navigator.clipboard.writeText(document.getElementById("cmd").textContent); btn.textContent = "COPIED"; }
-  catch { btn.textContent = "CTRL+C"; }
-  setTimeout(() => (btn.textContent = "COPY"), 1600);
+const D = window.PUMPKIT, $ = (s) => document.querySelector(s);
+const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+const byName = new Map(D.tools.map((t) => [t.name, t]));
+const catOf = (id) => D.categories.find((c) => c.id === id);
+const pad = (n) => String(n).padStart(2, "0");
+const call = (t) => (t.kind === "fn" ? `${t.name}${t.sig}` : t.name);
+
+$("#s-tools").textContent = D.tools.length;
+$("#s-cats").textContent = D.categories.length;
+$("#s-gotchas").textContent = D.gotchas;
+$("#g-count").textContent = D.gotchas;
+$("#ver").textContent = "V" + D.version;
+$("#sdkv").textContent = `pump-sdk ${D.sdk.pump} · pump-swap-sdk ${D.sdk.swap}`;
+$("#browse-k").textContent = `BROWSE ${D.tools.length} TOOLS`;
+
+const QUICK = ["buyMeasured", "sellAny", "claimCreatorFees", "snapshotHolders", "airdropTokens", "burnDelta", "buildLaunchTxs", "writeFeeSharing", "feeRecipients", "block0Tax", "simulateCreate", "getUsdPrice"];
+const MOST = ["createContext", "buyMeasured", "claimCreatorFees", "burnDelta", "snapshotHolders", "airdropTokens", "sendTx", "simulate", "buildLaunchTxs", "createCoin", "writeFeeSharing", "distributeSharedFees", "feeRecipients", "fetchCoinInfo", "createScheduler", "buybackBurnRound"];
+$("#chips").innerHTML = QUICK.filter((n) => byName.has(n)).map((n) => `<button class="chip" type="button" data-tool="${n}">${n}</button>`).join("");
+$("#most").innerHTML = MOST.filter((n) => byName.has(n)).map((n, i) => `<div class="box"><button type="button" data-tool="${n}"><span class="i">${pad(i + 1)}</span><b>${n}</b><span>${esc(catOf(byName.get(n).cat).name)}</span></button></div>`).join("");
+
+$("#sidecats").innerHTML = D.categories.map((c) => `<a href="#cat-${c.id}" class="c-${c.id}" data-cat="${c.id}"><i></i>${esc(c.name)}<span class="n">${c.count}</span></a>`).join("");
+$("#tiles").innerHTML = D.categories.map((c) => `<a class="box tile c-${c.id}" href="#cat-${c.id}"><b>${c.count}</b><span>${esc(c.name.toUpperCase())}</span></a>`).join("");
+$("#cats").innerHTML = D.categories.map((c, i) => {
+  const all = D.tools.filter((t) => t.cat === c.id), feat = all.filter((t) => t.featured), rest = all.filter((t) => !t.featured);
+  return `<section class="cat c-${c.id}" id="cat-${c.id}" data-cat="${c.id}"><div class="wrap">
+    <div class="hd"><span class="num">${pad(i + 1)}</span><div><h2>${esc(c.name)}</h2><p>${esc(c.blurb)}</p></div><div class="cnt"><b>${c.count}</b><span>TOOLS</span></div></div>
+    <div class="feat">${feat.map((t) => `<div class="box" data-item="${t.name}"><button class="fcard" type="button" data-tool="${t.name}"><div class="tagrow"><span>${esc(t.module.toUpperCase())}</span><em>FEATURED</em></div><pre>${esc(call(t))}</pre><b>${t.name}</b><span>${esc(t.desc)}</span><span class="open">OPEN &gt;</span></button></div>`).join("")}</div>
+    <div class="list">${rest.map((t) => `<button class="tool" type="button" data-tool="${t.name}" data-item="${t.name}"><b>${t.name}<i>${esc(t.module)}</i></b><span>${esc(t.desc)}</span></button>`).join("")}</div>
+  </div></section>`;
+}).join("");
+
+// ---- tool detail
+const dlg = $("#dlg");
+function openTool(name) {
+  const t = byName.get(name); if (!t) return;
+  const c = catOf(t.cat);
+  $("#d-cat").textContent = c.name.toUpperCase();
+  $("#d-mod").textContent = "SRC/" + t.module.toUpperCase() + ".JS";
+  $("#d-name").textContent = t.name;
+  $("#d-desc").textContent = t.desc || "";
+  $("#d-sig").textContent = t.kind === "fn" ? `await ${call(t)}` : `${t.name}  // constant`;
+  $("#d-imp").textContent = `import { ${t.name} } from "pumpkit";`;
+  $("#d-src").href = `https://github.com/openpumptrade/pumpkit/blob/main/src/${t.module}.js`;
+  $("#d-jump").href = `#cat-${t.cat}`;
+  dlg.showModal();
+}
+document.addEventListener("click", async (e) => {
+  const tool = e.target.closest("[data-tool]"); if (tool) return openTool(tool.dataset.tool);
+  const copy = e.target.closest("[data-copy]");
+  if (copy) { try { await navigator.clipboard.writeText($(copy.dataset.copy).textContent); copy.textContent = "COPIED"; } catch { copy.textContent = "CTRL+C"; } setTimeout(() => (copy.textContent = "COPY"), 1600); }
+  if (e.target === dlg || e.target.closest("#d-x") || e.target.closest("#d-jump")) dlg.close();
 });
+
+// ---- search: filters every tool in place, hides the categories left empty
+const q = $("#q");
+function filter() {
+  const words = q.value.toLowerCase().split(/\s+/).filter(Boolean);
+  let total = 0;
+  for (const sec of document.querySelectorAll("#cats .cat")) {
+    let shown = 0;
+    for (const el of sec.querySelectorAll("[data-item]")) {
+      const t = byName.get(el.dataset.item), hay = `${t.name} ${t.module} ${t.desc} ${catOf(t.cat).name}`.toLowerCase();
+      const ok = words.every((w) => hay.includes(w));
+      el.hidden = !ok; if (ok) shown++;
+    }
+    sec.hidden = shown === 0; total += shown;
+    sec.querySelector(".cnt b").textContent = shown;
+  }
+  $("#empty").style.display = total ? "none" : "block";
+  if (words.length && total) $("#cats").scrollIntoView({ block: "start" });
+}
+q.addEventListener("input", filter);
+document.addEventListener("keydown", (e) => {
+  if (e.key === "/" && document.activeElement !== q && !dlg.open) { e.preventDefault(); q.focus(); }
+  if (e.key === "Escape" && document.activeElement === q) { q.value = ""; filter(); q.blur(); }
+});
+
+// ---- sidebar: highlight the category on screen
+const links = new Map([...document.querySelectorAll("#sidecats a")].map((a) => [a.dataset.cat, a]));
+const io = new IntersectionObserver((entries) => {
+  for (const e of entries) if (e.isIntersecting) { links.forEach((a) => a.classList.remove("on")); links.get(e.target.dataset.cat)?.classList.add("on"); }
+}, { rootMargin: "-30% 0px -60% 0px" });
+document.querySelectorAll("#cats .cat").forEach((sec) => io.observe(sec));
 </script>
 </body>
 </html>
