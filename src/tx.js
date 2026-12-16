@@ -41,7 +41,7 @@ export async function sendTx(ctx, { instructions, payer, signers, computeUnits =
       if (!conf) throw e;
     }
     if (conf.value.err) {
-      const t = await connection.getTransaction(sig, { maxSupportedTransactionVersion: 0 }).catch(() => null);
+      const t = await connection.getTransaction(sig, { maxSupportedTransactionVersion: 1 }).catch(() => null);
       const logs = (t?.meta?.logMessages || []).filter((l) => /Error|failed/i.test(l)).slice(-3).join(" | ");
       throw new Error(`tx ${sig} failed on chain: ${JSON.stringify(conf.value.err)} ${logs}`);
     }
@@ -92,9 +92,10 @@ export async function relaySigned(ctx, raw, lastValidBlockHeight) {
 }
 
 /// Wait until a signature's transaction is readable (getTransaction lags a few seconds after confirm).
+/// Asks for version 1: with 0 the RPC refuses every version 1 transaction (needs @solana/web3.js >= 1.99).
 export async function fetchTransaction(ctx, signature, { tries = 10, waitMs = 1500 } = {}) {
   for (let i = 0; i < tries; i++) {
-    const tx = await ctx.connection.getTransaction(signature, { maxSupportedTransactionVersion: 0, commitment: "confirmed" }).catch(() => null);
+    const tx = await ctx.connection.getTransaction(signature, { maxSupportedTransactionVersion: 1, commitment: "confirmed" }).catch(() => null);
     if (tx) return tx;
     await sleep(waitMs);
   }
