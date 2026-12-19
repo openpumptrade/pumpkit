@@ -22,6 +22,7 @@
     "./pumpfun/fees": "./src/pumpfun/fees.js",
     "./pumpfun/create": "./src/pumpfun/create.js",
     "./pumpfun/market": "./src/pumpfun/market.js",
+    "./pumpfun/callouts": "./src/pumpfun/callouts.js",
     "./pumpfun/verify": "./src/pumpfun/verify.js",
     "./pumpfun/protocol": "./src/pumpfun/protocol.js"
   },

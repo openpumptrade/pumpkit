@@ -8,7 +8,7 @@ import {
   buyMeasured, sellAny, burnTokens, transferTokens, sendSol,
   snapshotHolders, topHolders, airdropTokens, airdropSol,
   fetchCoinInfo, loadCurve, isGraduated, getUsdPrice, simulateCreate, uploadIpfs, createCoin,
-  protocolStatus, block0Tax,
+  protocolStatus, block0Tax, fetchCalloutFeed, collectCallouts, fetchCalloutRail,
 } from "../src/index.js";
 
 /// pumpkit CLI — the tools from a terminal, for ops and for testing a wallet/coin by hand.
@@ -75,6 +75,15 @@ const commands = {
     const { metadataUri } = await uploadIpfs({ name, symbol, description: args.description, imageBuffer: readFileSync(args.image), twitter: args.twitter, telegram: args.telegram, website: args.website });
     out(await createCoin(ctx, { wallet: w, name, symbol, uri: metadataUri, devBuyLamports: lamportsOf(Number(args["dev-buy"] || 0)), devBuyTo: args["dev-to"] }));
   },
+  /// callouts [mint] — newest pump.fun callouts (no key). With a mint: walks the feed back --minutes (default 30) and keeps that coin's.
+  /// --rail <anyMint> reads the recommended callouts inside a coin page instead.
+  async callouts([mint]) {
+    const row = (c) => ({ at: c.at, coin: c.symbol, mint: c.mint, caller: c.userName || c.wallet, wallet: c.wallet, views: c.views, likes: c.likes, calledMcapUsd: Math.round(c.calledMcapUsd), multiple: Number(c.multiple.toFixed(3)), heldUi: c.heldUi, thesis: c.thesis.slice(0, 140) });
+    if (args.rail) { const r = await fetchCalloutRail(ctx, { mint: args.rail }); return out(r === null ? { error: "the page came without callouts" } : r.map(row)); }
+    if (!mint) return out((await fetchCalloutFeed(ctx, { pageSize: Number(args.limit || 20), minCalloutMarketCapUsd: Number(args["min-mcap"] || 0) })).callouts.map(row));
+    const r = await collectCallouts(ctx, { mint, since: Date.now() - Number(args.minutes || 30) * 60_000, maxPages: Number(args.pages || 40) });
+    out({ mint, pagesRead: r.pages, coveredWholeWindow: r.reachedSince, callouts: r.callouts.map(row) });
+  },
   /// protocol [mint] — live fee recipients, whether the Nov 2026 rotation is in, the block 0 tax (and the coin's exempt creator)
   async protocol([mint]) {
     const s = await protocolStatus(ctx);
@@ -85,7 +94,7 @@ const commands = {
 };
 
 if (!cmd || !commands[cmd]) {
-  console.log(`pumpkit <command> [args] [--flags]\n\nread-only:\n  balance [address] [--mint M]      info <mint>        price <mint>      program <mint>      protocol [mint]\n  fees [creator] [--mint M]         holders <mint> [--exclude a,b --min 1000 --limit 4000 --top 20]\n  top <mint> [--limit 20]           simulate-create <name> <symbol> [--payer P]\n\nsigning (PRIVATE_KEY in .env, --yes required):\n  claim                             distribute <mint>  fee-split <mint> <addr:bps> <addr:bps>\n  buy <mint> <sol>                  sell <mint> <ui> [--decimals 6]      burn <mint> <ui>\n  transfer <mint> <to> <ui>         send-sol <to> <sol>\n  airdrop <holdersOfMint> (--reward <mint> --amount <ui> [--value <sol>] | --sol <sol>) [--exclude a,b --limit 4000]\n  create <name> <symbol> --image x.png [--description ..] [--dev-buy 0.1 --dev-to <wallet>]`);
+  console.log(`pumpkit <command> [args] [--flags]\n\nread-only:\n  balance [address] [--mint M]      info <mint>        price <mint>      program <mint>      protocol [mint]\n  callouts [mint] [--minutes 30 --limit 20 --min-mcap 30000 --rail <anyMint>]\n  fees [creator] [--mint M]         holders <mint> [--exclude a,b --min 1000 --limit 4000 --top 20]\n  top <mint> [--limit 20]           simulate-create <name> <symbol> [--payer P]\n\nsigning (PRIVATE_KEY in .env, --yes required):\n  claim                             distribute <mint>  fee-split <mint> <addr:bps> <addr:bps>\n  buy <mint> <sol>                  sell <mint> <ui> [--decimals 6]      burn <mint> <ui>\n  transfer <mint> <to> <ui>         send-sol <to> <sol>\n  airdrop <holdersOfMint> (--reward <mint> --amount <ui> [--value <sol>] | --sol <sol>) [--exclude a,b --limit 4000]\n  create <name> <symbol> --image x.png [--description ..] [--dev-buy 0.1 --dev-to <wallet>]`);
   process.exit(cmd ? 1 : 0);
 }
 commands[cmd](pos).then(() => process.exit(0)).catch((e) => { console.error("error:", e.message); process.exit(1); });

@@ -14,7 +14,7 @@ export const CATEGORIES = [
   { id: "fees", name: "Creator fees", blurb: "Read, sweep and claim creator fees. Write a fee split and pay it out." },
   { id: "holders", name: "Holders & airdrops", blurb: "Snapshot holders, split pro rata and deliver tokens or SOL in batches." },
   { id: "tokens", name: "Tokens", blurb: "Token-2022 aware balances, transfers and exact burns." },
-  { id: "market", name: "Market data", blurb: "Prices, coin info, candles, trades and the state of a coin's curve." },
+  { id: "market", name: "Market data", blurb: "Prices, coin info, candles, trades, callouts and the state of a coin's curve." },
   { id: "protocol", name: "Protocol", blurb: "What pump.fun changed: live fee recipients, the rotation guard and the block 0 tax." },
   { id: "engine", name: "Engines", blurb: "The scheduler, the lock and the two round recipes a 24/7 engine runs on." },
   { id: "tx", name: "Transactions", blurb: "Send, simulate, compile unsigned bytes for a user's wallet and relay what they signed." },
@@ -26,7 +26,7 @@ const BY_MODULE = {
   swap: "trade", "pumpfun/pumpswap": "trade", "pumpfun/curve": "trade", jupiter: "trade",
   "pumpfun/create": "launch", "pumpfun/verify": "launch", "pumpfun/fees": "fees",
   holders: "holders", airdrop: "holders", token: "tokens", transfer: "tokens", burn: "tokens",
-  "pumpfun/market": "market", "pumpfun/protocol": "protocol", engine: "engine", tx: "tx", wallet: "wallets", context: "core",
+  "pumpfun/market": "market", "pumpfun/callouts": "market", "pumpfun/protocol": "protocol", engine: "engine", tx: "tx", wallet: "wallets", context: "core",
 };
 // a few tools sit better in another category than their file suggests
 const BY_NAME = {

@@ -20,5 +20,6 @@ export * from "./pumpfun/pumpswap.js";
 export * from "./pumpfun/fees.js";
 export * from "./pumpfun/create.js";
 export * from "./pumpfun/market.js";
+export * from "./pumpfun/callouts.js";
 export * from "./pumpfun/protocol.js";
 export * as verify from "./pumpfun/verify.js";

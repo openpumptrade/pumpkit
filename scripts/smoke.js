@@ -4,7 +4,7 @@ import {
   createContext, pumpGlobals, taxConfig, mintInfo, mintProgramId, totalSupply, loadCurve, isGraduated, fetchCoinInfo, fetchMarkets,
   getUsdPrice, WSOL_MINT, PUMP_MINT, creatorVaultBalances, readSharingConfig, sharedFeesWaiting, estimateCurveBuy, topHolders, simulateCreate, newWallet,
   encryptSecret, decryptSecret, proRata, verify, buildLaunchTxs, SYMBOL_MAX_BYTES, lamportsOf,
-  protocolStatus, block0Tax, buildCurveBuy, retiredRecipientsIn, assertLiveFeeRecipients, RETIRED_FEE_RECIPIENTS, simulate, pk,
+  fetchCalloutFeed, fetchCalloutRail, calloutDiff, protocolStatus, block0Tax, buildCurveBuy, retiredRecipientsIn, assertLiveFeeRecipients, RETIRED_FEE_RECIPIENTS, simulate, pk,
 } from "../src/index.js";
 
 /// Read-only smoke test against mainnet: no keys, nothing moves. `node scripts/smoke.js [mint]`
@@ -23,6 +23,8 @@ await step("isGraduated", async () => String(await isGraduated(ctx, mint)));
 const curve = await step("loadCurve", async () => { const c = await loadCurve(ctx, mint); return `creator ${c.creator.slice(0, 6)}… complete ${c.complete} tax ${c.taxBps}`; });
 await step("fetchCoinInfo (DexScreener fallback)", async () => { const c = await fetchCoinInfo(ctx, mint); return `${c.symbol} $${c.price_usd} via ${c.source}`; });
 await step("fetchMarkets", async () => JSON.stringify((await fetchMarkets(ctx, [mint]))[mint]));
+await step("fetchCalloutFeed (pump.fun callouts, no key)", async () => { const f = await fetchCalloutFeed(ctx, { pageSize: 20 }); const c = f.callouts[0]; return `${f.callouts.length} callouts · newest ${c ? `${c.symbol} by ${c.userName || c.wallet.slice(0, 6)} · ${c.views} views` : "none"} · next page ${f.nextPageToken ? "yes" : "no"} · diff on first read fresh=${calloutDiff(undefined, f.callouts).fresh.length}`; });
+await step("fetchCalloutRail (callouts inside a coin page)", async () => { const r = await fetchCalloutRail(ctx, { mint }); return r === null ? "page came without callouts" : `${r.length} recommended callouts`; });
 await step("getUsdPrice SOL", async () => String(await getUsdPrice(ctx, WSOL_MINT)));
 await step("creatorVaultBalances (random wallet → 0)", async () => String((await creatorVaultBalances(ctx, { creator: Keypair.generate().publicKey })).sol));
 await step("readSharingConfig", async () => JSON.stringify(await readSharingConfig(ctx, mint)));
